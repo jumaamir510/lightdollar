@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TwinHedge — Higher / Lower desk</title>
+  <meta name="description" content="Independent third-party desk for Deriv Higher and Lower hedges. Not affiliated with Deriv." />
+  <style>
+    :root {
+      --bg: #0c1117; --card: #151c25; --line: #2a3545; --text: #eef3f8;
+      --muted: #8b9bb0; --up: #3ddc97; --down: #ff5c7a; --brand: #ff444f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, Segoe UI, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    a { color: var(--up); }
+    .nav { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+    .logo { font-weight: 800; letter-spacing: .06em; }
+    .logo span { color: var(--up); }
+    button, select, input {
+      font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #0e141c; color: var(--text);
+    }
+    button { cursor: pointer; font-weight: 700; }
+    .btn { padding: 10px 16px; border: 0; }
+    .btn-brand { background: var(--brand); color: #fff; }
+    .btn-up { background: var(--up); color: #062016; }
+    .btn-ghost { background: transparent; color: var(--text); }
+    .btn-wide { width: 100%; padding: 14px; margin: 16px 0; letter-spacing: .08em; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .hero { max-width: 720px; margin: 0 auto; padding: 64px 24px; text-align: center; }
+    .hero h1 { font-size: clamp(28px, 5vw, 48px); margin: 0 0 12px; }
+    .hero p { color: var(--muted); font-size: 17px; line-height: 1.5; }
+    .desk { display: none; max-width: 920px; margin: 0 auto; padding: 24px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 10px 0 6px; }
+    input, select { width: 100%; padding: 10px 12px; }
+    .price { text-align: center; font-family: ui-monospace, monospace; font-size: 34px; color: var(--up); padding: 20px; }
+    .hi { border-top: 3px solid var(--up); }
+    .lo { border-top: 3px solid var(--down); }
+    .quote { min-height: 38px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
+    .log { height: 200px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
+    .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; padding: 40px 20px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="logo">TWIN<span>HEDGE</span></div>
+    <div>
+      <button class="btn btn-ghost" id="btnOut" style="display:none" type="button" onclick="logout()">Sign out</button>
+      <button class="btn btn-brand" id="btnIn" type="button" onclick="login()">Login with Deriv</button>
+    </div>
+  </nav>
+
+  <section id="landing">
+    <div class="hero">
+      <h1>Higher and Lower.<br/>Same click.</h1>
+      <p>Independent desk. You log in with Deriv. Both contracts go to <strong>your</strong> account. Not Deriv. Not financial advice.</p>
+      <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
+    </div>
+  </section>
+
+  <main class="desk" id="desk">
+    <div class="card row">
+      <div style="min-width:220px">
+        <label>Account</label>
+        <select id="accountSelector" onchange="switchAccount()"></select>
+      </div>
+      <div style="text-align:right">
+        <div id="statusText" style="color:var(--muted);font-size:13px">Connecting…</div>
+        <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
+      </div>
+    </div>
+
+    <div class="warn">
+      Buying Higher and Lower together is not a locked profit. You can lose one or both stakes. Test on demo. Small size only.
+    </div>
+
+    <div class="card price" id="livePrice">—</div>
+
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>Index</label>
+          <select id="symbol" onchange="onMarketChange()">
+            <option value="R_10">Volatility 10</option>
+            <option value="1HZ10V">Volatility 10 (1s)</option>
+            <option value="R_25">Volatility 25</option>
+            <option value="1HZ25V">Volatility 25 (1s)</option>
+            <option value="R_50">Volatility 50</option>
+            <option value="1HZ50V">Volatility 50 (1s)</option>
+            <option value="R_75">Volatility 75</option>
+            <option value="1HZ75V">Volatility 75 (1s)</option>
+            <option value="R_100" selected>Volatility 100</option>
+            <option value="1HZ100V">Volatility 100 (1s)</option>
+            <option value="JD10">Jump 10</option>
+            <option value="JD25">Jump 25</option>
+            <option value="JD50">Jump 50</option>
+            <option value="JD75">Jump 75</option>
+            <option value="JD100">Jump 100</option>
+          </select>
+        </div>
+        <div>
+          <label>Duration (ticks 5–10)</label>
+          <input id="ticks" type="number" min="5" max="10" value="5" oninput="requestProposals()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card hi">
+        <h3 style="margin:0;color:var(--up)">Higher</h3>
+        <label>Barrier offset</label>
+        <input id="higherBarrier" value="-0.50" oninput="requestProposals()" />
+        <label>Stake</label>
+        <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
+        <div class="quote" id="higherProposal">Quotes after login</div>
+      </div>
+      <div class="card lo">
+        <h3 style="margin:0;color:var(--down)">Lower</h3>
+        <label>Barrier offset</label>
+        <input id="lowerBarrier" value="+0.50" oninput="requestProposals()" />
+        <label>Stake</label>
+        <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
+        <div class="quote" id="lowerProposal">Quotes after login</div>
+      </div>
+    </div>
+
+    <button class="btn btn-up btn-wide" id="hedgeBtn" type="button" onclick="executeHedge()" disabled>LAUNCH HEDGE</button>
+
+    <div class="card">
+      <div class="row">
+        <strong>Log</strong>
+        <button class="btn btn-ghost" type="button" onclick="document.getElementById('logBox').innerHTML=''">Clear</button>
+      </div>
+      <div class="log" id="logBox"></div>
+    </div>
+  </main>
+
+  <footer>
+    TwinHedge is independent software that talks to the Deriv API. It is not owned or endorsed by Deriv Group.<br />
+    Digital options can wipe a balance quickly. You are responsible for your account, tokens, and trades.
+  </footer>
+
+<script>
+  // Numeric App ID from api.deriv.com → Register application. Example: "36544"
+  const APP_ID = "00000";
+
+  let ws, authorized = false, currency = "USD", ping, propTimer;
+  let accounts = [];
+  let active = 0;
+
+  function log(msg, cls) {
+    const box = document.getElementById("logBox");
+    const d = document.createElement("div");
+    d.className = cls || "info";
+    d.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
+    box.prepend(d);
+  }
+
+  function login() {
+    if (!/^\d+$/.test(APP_ID) || APP_ID === "00000") {
+      alert("Open index.html, set APP_ID to your numeric Deriv App ID, commit, and redeploy.");
+      return;
+    }
+    let redirect = location.origin + (location.pathname || "/");
+    if (!redirect.endsWith("/")) redirect += "/";
+    location.href =
+      "https://oauth.deriv.com/oauth2/authorize?app_id=" + encodeURIComponent(APP_ID) +
+      "&l=EN&redirect_uri=" + encodeURIComponent(redirect);
+  }
+
+  function parseOAuth() {
+    const q = new URLSearchParams(location.search);
+    const list = [];
+    let i = 1;
+    while (q.get("acct" + i) && q.get("token" + i)) {
+      list.push({ acct: q.get("acct" + i), token: q.get("token" + i), cur: q.get("cur" + i) || "USD" });
+      i++;
+    }
+    if (list.length) {
+      sessionStorage.setItem("th_accounts", JSON.stringify(list));
+      history.replaceState({}, "", location.pathname || "/");
+    }
+  }
+
+  function showDesk() {
+    document.getElementById("landing").style.display = "none";
+    document.getElementById("desk").style.display = "block";
+    document.getElementById("btnIn").style.display = "none";
+    document.getElementById("btnOut").style.display = "inline-block";
+  }
+
+  function fillAccounts() {
+    const sel = document.getElementById("accountSelector");
+    sel.innerHTML = "";
+    accounts.forEach(function (a, i) {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = (String(a.acct).indexOf("VR") === 0 ? "Demo " : "Real ") + a.acct + " (" + a.cur + ")";
+      sel.appendChild(o);
+    });
+    sel.value = String(active);
+  }
+
+  function switchAccount() {
+    active = parseInt(document.getElementById("accountSelector").value, 10) || 0;
+    openSocket(accounts[active].token);
+  }
+
+  function logout() {
+    sessionStorage.removeItem("th_accounts");
+    if (ws) try { ws.close(); } catch (e) {}
+    location.href = location.pathname || "/";
+  }
+
+  function openSocket(token) {
+    if (ws) { clearInterval(ping); try { ws.close(); } catch (e) {} }
+    authorized = false;
+    document.getElementById("hedgeBtn").disabled = true;
+    log("Connecting…");
+    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID);
+
+    ws.onopen = function () {
+      log("Socket open", "ok");
+      ws.send(JSON.stringify({ authorize: token }));
+      ping = setInterval(function () {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ ping: 1 }));
+      }, 20000);
+    };
+
+    ws.onmessage = function (ev) {
+      const data = JSON.parse(ev.data);
+      if (data.error) { log(data.error.message, "bad"); return; }
+
+      if (data.msg_type === "authorize") {
+        authorized = true;
+        currency = data.authorize.currency || "USD";
+        const demo = data.authorize.is_virtual;
+        document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + " · " + data.authorize.loginid;
+        document.getElementById("balanceText").textContent = Number(data.authorize.balance).toFixed(2) + " " + currency;
+        document.getElementById("hedgeBtn").disabled = false;
+        log("Ready " + data.authorize.loginid, "ok");
+        ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
+        onMarketChange();
+      }
+      if (data.msg_type === "balance") {
+        document.getElementById("balanceText").textContent = Number(data.balance.balance).toFixed(2) + " " + data.balance.currency;
+      }
+      if (data.msg_type === "tick") {
+        document.getElementById("livePrice").textContent = data.tick.quote;
+      }
+      if (data.msg_type === "proposal") {
+        const net = (data.proposal.payout - data.proposal.ask_price).toFixed(2);
+        const id = data.echo_req.contract_type === "CALL" ? "higherProposal" : "lowerProposal";
+        document.getElementById(id).textContent = "Payout $" + Number(data.proposal.payout).toFixed(2) + " · net +$" + net;
+      }
+      if (data.msg_type === "buy") {
+        log("Order " + data.buy.contract_id + " stake $" + data.buy.buy_price, "info");
+        ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 }));
+      }
+      if (data.msg_type === "proposal_open_contract" && data.proposal_open_contract.is_sold) {
+        const c = data.proposal_open_contract;
+        const side = c.contract_type === "CALL" ? "HIGHER" : "LOWER";
+        if (c.profit > 0) log(side + " win +$" + Number(c.profit).toFixed(2), "ok");
+        else log(side + " loss $" + Number(c.profit).toFixed(2), "bad");
+      }
+    };
+
+    ws.onclose = function () {
+      authorized = false;
+      document.getElementById("hedgeBtn").disabled = true;
+      log("Disconnected", "bad");
+    };
+  }
+
+  function onMarketChange() {
+    if (!ws || ws.readyState !== 1) return;
+    const symbol = document.getElementById("symbol").value;
+    document.getElementById("livePrice").textContent = "…";
+    ws.send(JSON.stringify({ forget_all: "ticks" }));
+    setTimeout(function () {
+      ws.send(JSON.stringify({ ticks: symbol, subscribe: 1 }));
+      requestProposals();
+    }, 200);
+  }
+
+  function requestProposals() {
+    if (!authorized || !ws || ws.readyState !== 1) return;
+    clearTimeout(propTimer);
+    propTimer = setTimeout(function () {
+      const symbol = document.getElementById("symbol").value;
+      const ticks = parseInt(document.getElementById("ticks").value, 10);
+      const hb = document.getElementById("higherBarrier").value.trim();
+      const lb = document.getElementById("lowerBarrier").value.trim();
+      const hs = parseFloat(document.getElementById("higherStake").value);
+      const ls = parseFloat(document.getElementById("lowerStake").value);
+      if (ticks < 5 || ticks > 10) return;
+      const base = { proposal: 1, basis: "stake", currency: currency, duration: ticks, duration_unit: "t", symbol: symbol };
+      if (/^[+-]\d+(\.\d+)?$/.test(hb) && hs >= 0.35) {
+        ws.send(JSON.stringify(Object.assign({}, base, { amount: hs, contract_type: "CALL", barrier: hb })));
+      }
+      if (/^[+-]\d+(\.\d+)?$/.test(lb) && ls >= 0.35) {
+        ws.send(JSON.stringify(Object.assign({}, base, { amount: ls, contract_type: "PUT", barrier: lb })));
+      }
+    }, 350);
+  }
+
+  function executeHedge() {
+    if (!authorized) return;
+    const symbol = document.getElementById("symbol").value;
+    const ticks = parseInt(document.getElementById("ticks").value, 10);
+    const hb = document.getElementById("higherBarrier").value.trim();
+    const lb = document.getElementById("lowerBarrier").value.trim();
+    const hs = parseFloat(document.getElementById("higherStake").value);
+    const ls = parseFloat(document.getElementById("lowerStake").value);
+    if (ticks < 5 || ticks > 10 || hs < 0.35 || ls < 0.35) {
+      alert("Ticks 5–10. Each stake at least 0.35.");
+      return;
+    }
+    if (!/^[+-]\d+(\.\d+)?$/.test(hb) || !/^[+-]\d+(\.\d+)?$/.test(lb)) {
+      alert("Barriers must look like +0.50 or -1.25");
+      return;
+    }
+    log("Sending both legs on " + symbol);
+    const p = { basis: "stake", currency: currency, duration: ticks, duration_unit: "t", symbol: symbol };
+    ws.send(JSON.stringify({ buy: 1, price: hs, parameters: Object.assign({ amount: hs, contract_type: "CALL", barrier: hb }, p) }));
+    ws.send(JSON.stringify({ buy: 1, price: ls, parameters: Object.assign({ amount: ls, contract_type: "PUT", barrier: lb }, p) }));
+  }
+
+  parseOAuth();
+  const saved = sessionStorage.getItem("th_accounts");
+  if (saved) {
+    accounts = JSON.parse(saved);
+    active = 0;
+    showDesk();
+    fillAccounts();
+    openSocket(accounts[0].token);
+  }
+</script>
+</body>
+</html>
