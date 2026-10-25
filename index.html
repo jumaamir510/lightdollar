@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="deriv-site-verification" content="7362efd21eaf4b378d3d603317800a3ec8678144b6a44ac4ba0d319e8db24afb">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TwinHedge — Higher / Lower desk</title>
-  <meta name="description" content="Independent third-party desk for Deriv Higher and Lower hedges. Not affiliated with Deriv." />
+  <title>LightDollar — Higher / Lower desk</title>
   <style>
     :root {
       --bg: #0c1117; --card: #151c25; --line: #2a3545; --text: #eef3f8;
@@ -13,7 +12,6 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Inter, Segoe UI, system-ui, sans-serif; background: var(--bg); color: var(--text); }
-    a { color: var(--up); }
     .nav { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line); }
     .logo { font-weight: 800; letter-spacing: .06em; }
     .logo span { color: var(--up); }
@@ -49,7 +47,7 @@
 </head>
 <body>
   <nav class="nav">
-    <div class="logo">TWIN<span>HEDGE</span></div>
+    <div class="logo">LIGHT<span>DOLLAR</span></div>
     <div>
       <button class="btn btn-ghost" id="btnOut" style="display:none" type="button" onclick="logout()">Sign out</button>
       <button class="btn btn-brand" id="btnIn" type="button" onclick="login()">Login with Deriv</button>
@@ -59,8 +57,9 @@
   <section id="landing">
     <div class="hero">
       <h1>Higher and Lower.<br/>Same click.</h1>
-      <p>Independent desk. You log in with Deriv. Both contracts go to <strong>your</strong> account. Not Deriv. Not financial advice.</p>
+      <p>Independent desk. Login uses Deriv OAuth 2.0 (PKCE). Trades go to your account. Not Deriv. Not financial advice.</p>
       <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
+      <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
     </div>
   </section>
 
@@ -75,13 +74,8 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-
-    <div class="warn">
-      Buying Higher and Lower together is not a locked profit. You can lose one or both stakes. Test on demo. Small size only.
-    </div>
-
+    <div class="warn">Hedging both sides is not a locked profit. You can lose one or both stakes. Use demo first. Stake 0.35.</div>
     <div class="card price" id="livePrice">—</div>
-
     <div class="card">
       <div class="grid">
         <div>
@@ -110,7 +104,6 @@
         </div>
       </div>
     </div>
-
     <div class="grid">
       <div class="card hi">
         <h3 style="margin:0;color:var(--up)">Higher</h3>
@@ -129,9 +122,7 @@
         <div class="quote" id="lowerProposal">Quotes after login</div>
       </div>
     </div>
-
     <button class="btn btn-up btn-wide" id="hedgeBtn" type="button" onclick="executeHedge()" disabled>LAUNCH HEDGE</button>
-
     <div class="card">
       <div class="row">
         <strong>Log</strong>
@@ -142,49 +133,93 @@
   </main>
 
   <footer>
-    TwinHedge is independent software that talks to the Deriv API. It is not owned or endorsed by Deriv Group.<br />
-    Digital options can wipe a balance quickly. You are responsible for your account, tokens, and trades.
+    LightDollar is independent software using the Deriv API. Not owned or endorsed by Deriv Group.<br />
+    Digital options can wipe a balance quickly. You are responsible for your account and trades.
   </footer>
 
 <script>
-  const APP_ID = "34LSS3ByXbwxLCYp5i3Vd";
+  const CLIENT_ID = "34LSS3ByXbwxLCYp5i3Vd";
+  const REDIRECT_URI = "https://lightdollar.onrender.com";
+  const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
+  const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
   let ws, authorized = false, currency = "USD", ping, propTimer;
-  let accounts = [];
-  let active = 0;
+  let accessToken = "";
 
   function log(msg, cls) {
     const box = document.getElementById("logBox");
+    if (!box) {
+      const boot = document.getElementById("bootMsg");
+      if (boot) boot.textContent = msg;
+      return;
+    }
     const d = document.createElement("div");
     d.className = cls || "info";
     d.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
     box.prepend(d);
   }
 
-  function login() {
-    if (!APP_ID) {
-      alert("Set APP_ID in index.html first.");
-      return;
-    }
-    let redirect = location.origin + (location.pathname || "/");
-    if (!redirect.endsWith("/")) redirect += "/";
-    location.href =
-      "https://oauth.deriv.com/oauth2/authorize?app_id=" + encodeURIComponent(APP_ID) +
-      "&l=EN&redirect_uri=" + encodeURIComponent(redirect);
+  function b64url(bytes) {
+    let s = btoa(String.fromCharCode.apply(null, Array.from(bytes)));
+    return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   }
 
-  function parseOAuth() {
-    const q = new URLSearchParams(location.search);
-    const list = [];
-    let i = 1;
-    while (q.get("acct" + i) && q.get("token" + i)) {
-      list.push({ acct: q.get("acct" + i), token: q.get("token" + i), cur: q.get("cur" + i) || "USD" });
-      i++;
+  function randomString(len) {
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    return b64url(bytes);
+  }
+
+  async function sha256b64url(str) {
+    const data = new TextEncoder().encode(str);
+    const hash = await crypto.subtle.digest("SHA-256", data);
+    return b64url(new Uint8Array(hash));
+  }
+
+  async function login() {
+    const verifier = randomString(32);
+    const state = randomString(16);
+    const challenge = await sha256b64url(verifier);
+    sessionStorage.setItem("ld_verifier", verifier);
+    sessionStorage.setItem("ld_state", state);
+
+    const url = AUTH_URL
+      + "?client_id=" + encodeURIComponent(CLIENT_ID)
+      + "&response_type=code"
+      + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
+      + "&code_challenge=" + encodeURIComponent(challenge)
+      + "&code_challenge_method=S256"
+      + "&state=" + encodeURIComponent(state);
+
+    location.href = url;
+  }
+
+  async function exchangeCode(code, state) {
+    const savedState = sessionStorage.getItem("ld_state");
+    const verifier = sessionStorage.getItem("ld_verifier");
+    if (!verifier) throw new Error("Missing PKCE verifier. Click Login with Deriv again from this site.");
+    if (savedState && state && savedState !== state) throw new Error("OAuth state mismatch. Try login again.");
+
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      code: code,
+      redirect_uri: REDIRECT_URI,
+      client_id: CLIENT_ID,
+      code_verifier: verifier
+    });
+
+    const res = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    });
+
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error(data.error_description || data.error || data.message || ("Token HTTP " + res.status));
     }
-    if (list.length) {
-      sessionStorage.setItem("th_accounts", JSON.stringify(list));
-      history.replaceState({}, "", location.pathname || "/");
-    }
+    if (!data.access_token) throw new Error("Token response had no access_token");
+    return data;
   }
 
   function showDesk() {
@@ -194,35 +229,21 @@
     document.getElementById("btnOut").style.display = "inline-block";
   }
 
-  function fillAccounts() {
-    const sel = document.getElementById("accountSelector");
-    sel.innerHTML = "";
-    accounts.forEach(function (a, i) {
-      const o = document.createElement("option");
-      o.value = String(i);
-      o.textContent = (String(a.acct).indexOf("VR") === 0 ? "Demo " : "Real ") + a.acct + " (" + a.cur + ")";
-      sel.appendChild(o);
-    });
-    sel.value = String(active);
-  }
-
-  function switchAccount() {
-    active = parseInt(document.getElementById("accountSelector").value, 10) || 0;
-    openSocket(accounts[active].token);
-  }
-
   function logout() {
-    sessionStorage.removeItem("th_accounts");
+    sessionStorage.removeItem("ld_access");
+    sessionStorage.removeItem("ld_verifier");
+    sessionStorage.removeItem("ld_state");
     if (ws) try { ws.close(); } catch (e) {}
-    location.href = location.pathname || "/";
+    location.href = REDIRECT_URI;
   }
 
   function openSocket(token) {
     if (ws) { clearInterval(ping); try { ws.close(); } catch (e) {} }
     authorized = false;
     document.getElementById("hedgeBtn").disabled = true;
-    log("Connecting…");
-    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(APP_ID));
+    log("Opening websocket…");
+
+    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(CLIENT_ID));
 
     ws.onopen = function () {
       log("Socket open", "ok");
@@ -243,6 +264,11 @@
         document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + " · " + data.authorize.loginid;
         document.getElementById("balanceText").textContent = Number(data.authorize.balance).toFixed(2) + " " + currency;
         document.getElementById("hedgeBtn").disabled = false;
+        const sel = document.getElementById("accountSelector");
+        sel.innerHTML = "";
+        const o = document.createElement("option");
+        o.textContent = (demo ? "Demo " : "Real ") + data.authorize.loginid;
+        sel.appendChild(o);
         log("Ready " + data.authorize.loginid, "ok");
         ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
         onMarketChange();
@@ -331,15 +357,44 @@
     ws.send(JSON.stringify({ buy: 1, price: ls, parameters: Object.assign({ amount: ls, contract_type: "PUT", barrier: lb }, p) }));
   }
 
-  parseOAuth();
-  const saved = sessionStorage.getItem("th_accounts");
-  if (saved) {
-    accounts = JSON.parse(saved);
-    active = 0;
-    showDesk();
-    fillAccounts();
-    openSocket(accounts[0].token);
+  function switchAccount() {}
+
+  async function boot() {
+    const q = new URLSearchParams(location.search);
+    const err = q.get("error");
+    const code = q.get("code");
+    const state = q.get("state");
+
+    if (err) {
+      document.getElementById("bootMsg").textContent = "Deriv OAuth error: " + err + " " + (q.get("error_description") || "");
+      return;
+    }
+
+    if (code) {
+      document.getElementById("bootMsg").textContent = "Got authorization code. Exchanging token…";
+      try {
+        const tok = await exchangeCode(code, state);
+        accessToken = tok.access_token;
+        sessionStorage.setItem("ld_access", accessToken);
+        sessionStorage.removeItem("ld_verifier");
+        history.replaceState({}, "", location.pathname || "/");
+        showDesk();
+        openSocket(accessToken);
+      } catch (e) {
+        document.getElementById("bootMsg").textContent = "Token exchange failed: " + e.message;
+      }
+      return;
+    }
+
+    const saved = sessionStorage.getItem("ld_access");
+    if (saved) {
+      accessToken = saved;
+      showDesk();
+      openSocket(accessToken);
+    }
   }
+
+  boot();
 </script>
 </body>
 </html>
