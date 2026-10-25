@@ -39,7 +39,7 @@
     .hi { border-top: 3px solid var(--up); }
     .lo { border-top: 3px solid var(--down); }
     .quote { min-height: 38px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
-    .log { height: 200px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .log { height: 220px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
     .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
     .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
     .debug { background: #0a0e13; color: #8b9bb0; font-family: ui-monospace, monospace; font-size: 11px; padding: 12px; border-radius: 8px; text-align: left; word-break: break-all; margin-top: 24px; }
@@ -145,8 +145,16 @@
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
+  const WS_TRIES = [
+    { host: "ws.derivws.com", appId: CLIENT_ID },
+    { host: "ws.derivws.com", appId: "1089" },
+    { host: "ws.binaryws.com", appId: "1089" }
+  ];
+
   let ws, authorized = false, currency = "USD", ping, propTimer;
   let accessToken = "";
+  let wsTry = 0;
+  let opening = false;
 
   function log(msg, cls) {
     const box = document.getElementById("logBox");
@@ -185,18 +193,13 @@
     sessionStorage.setItem("ld_verifier", verifier);
     sessionStorage.setItem("ld_state", state);
 
-    const url = AUTH_URL
+    location.href = AUTH_URL
       + "?client_id=" + encodeURIComponent(CLIENT_ID)
       + "&response_type=code"
       + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
       + "&code_challenge=" + encodeURIComponent(challenge)
       + "&code_challenge_method=S256"
       + "&state=" + encodeURIComponent(state);
-
-    const dbg = document.getElementById("debugBox");
-    if (dbg) dbg.textContent = "Redirecting to:\n" + url;
-
-    location.href = url;
   }
 
   async function exchangeCode(code, state) {
@@ -243,16 +246,29 @@
   }
 
   function openSocket(token) {
+    accessToken = token;
+    wsTry = 0;
+    connectAttempt();
+  }
+
+  function connectAttempt() {
+    if (wsTry >= WS_TRIES.length) {
+      log("All websocket routes failed. Ask Amy: numeric app_id for wss://ws.derivws.com after OAuth 2.0.", "bad");
+      return;
+    }
+    const t = WS_TRIES[wsTry];
     if (ws) { clearInterval(ping); try { ws.close(); } catch (e) {} }
     authorized = false;
+    opening = true;
     document.getElementById("hedgeBtn").disabled = true;
-    log("Opening websocket…");
+    log("WS " + t.host + " app_id=" + t.appId + " …");
 
-    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(CLIENT_ID));
+    ws = new WebSocket("wss://" + t.host + "/websockets/v3?app_id=" + encodeURIComponent(t.appId));
 
     ws.onopen = function () {
-      log("Socket open", "ok");
-      ws.send(JSON.stringify({ authorize: token }));
+      opening = false;
+      log("Socket open. Authorizing OAuth token…", "ok");
+      ws.send(JSON.stringify({ authorize: accessToken }));
       ping = setInterval(function () {
         if (ws.readyState === 1) ws.send(JSON.stringify({ ping: 1 }));
       }, 20000);
@@ -301,10 +317,17 @@
       }
     };
 
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
+      clearInterval(ping);
+      const wasAuth = authorized;
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
-      log("Disconnected", "bad");
+      log("Closed code " + ev.code + (ev.reason ? " " + ev.reason : ""), "bad");
+      if (!wasAuth && opening) {
+        opening = false;
+        wsTry += 1;
+        setTimeout(connectAttempt, 400);
+      }
     };
   }
 
@@ -369,9 +392,8 @@
     if (dbg) {
       dbg.textContent =
         "client_id: " + CLIENT_ID + "\n" +
-        "redirect_uri sent: " + REDIRECT_URI + "\n" +
-        "this page: " + location.href + "\n" +
-        "authorize host must be auth.deriv.com (not oauth.deriv.com)";
+        "redirect_uri: " + REDIRECT_URI + "\n" +
+        "page: " + location.href;
     }
 
     const q = new URLSearchParams(location.search);
