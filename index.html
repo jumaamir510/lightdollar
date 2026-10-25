@@ -42,6 +42,7 @@
     .log { height: 200px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
     .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
     .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+    .debug { background: #0a0e13; color: #8b9bb0; font-family: ui-monospace, monospace; font-size: 11px; padding: 12px; border-radius: 8px; text-align: left; word-break: break-all; margin-top: 24px; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 40px 20px; line-height: 1.6; }
   </style>
 </head>
@@ -60,6 +61,7 @@
       <p>Independent desk. Login uses Deriv OAuth 2.0 (PKCE). Trades go to your account. Not Deriv. Not financial advice.</p>
       <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
       <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
+      <div class="debug" id="debugBox"></div>
     </div>
   </section>
 
@@ -139,7 +141,7 @@
 
 <script>
   const CLIENT_ID = "34LSS3ByXbwxLCYp5i3Vd";
-  const REDIRECT_URI = "https://lightdollar.onrender.com";
+  const REDIRECT_URI = location.origin;
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
@@ -190,6 +192,9 @@
       + "&code_challenge=" + encodeURIComponent(challenge)
       + "&code_challenge_method=S256"
       + "&state=" + encodeURIComponent(state);
+
+    const dbg = document.getElementById("debugBox");
+    if (dbg) dbg.textContent = "Redirecting to:\n" + url;
 
     location.href = url;
   }
@@ -360,6 +365,15 @@
   function switchAccount() {}
 
   async function boot() {
+    const dbg = document.getElementById("debugBox");
+    if (dbg) {
+      dbg.textContent =
+        "client_id: " + CLIENT_ID + "\n" +
+        "redirect_uri sent: " + REDIRECT_URI + "\n" +
+        "this page: " + location.href + "\n" +
+        "authorize host must be auth.deriv.com (not oauth.deriv.com)";
+    }
+
     const q = new URLSearchParams(location.search);
     const err = q.get("error");
     const code = q.get("code");
