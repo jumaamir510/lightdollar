@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="deriv-site-verification" content="7362efd21eaf4b378d3d603317800a3ec8678144b6a44ac4ba0d319e8db24afb">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TwinHedge — Higher / Lower desk</title>
   <meta name="description" content="Independent third-party desk for Deriv Higher and Lower hedges. Not affiliated with Deriv." />
@@ -146,8 +147,7 @@
   </footer>
 
 <script>
-  // Numeric App ID from api.deriv.com → Register application. Example: "36544"
-  const APP_ID = "00000";
+  const APP_ID = "34LSS3ByXbwxLCYp5i3Vd";
 
   let ws, authorized = false, currency = "USD", ping, propTimer;
   let accounts = [];
@@ -162,8 +162,8 @@
   }
 
   function login() {
-    if (!/^\d+$/.test(APP_ID) || APP_ID === "00000") {
-      alert("Open index.html, set APP_ID to your numeric Deriv App ID, commit, and redeploy.");
+    if (!APP_ID) {
+      alert("Set APP_ID in index.html first.");
       return;
     }
     let redirect = location.origin + (location.pathname || "/");
@@ -222,7 +222,7 @@
     authorized = false;
     document.getElementById("hedgeBtn").disabled = true;
     log("Connecting…");
-    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID);
+    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(APP_ID));
 
     ws.onopen = function () {
       log("Socket open", "ok");
