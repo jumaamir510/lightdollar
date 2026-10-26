@@ -6,7 +6,6 @@ const PORT = process.env.PORT || 3000;
 const DERIV = "https://api.deriv.com";
 
 app.use(express.json({ limit: "16kb" }));
-app.use(express.static(__dirname));
 
 function bearer(req, res) {
   const h = req.headers.authorization || "";
@@ -19,14 +18,41 @@ function bearer(req, res) {
 
 async function pass(res, url, method, auth, body) {
   try {
-    const headers = { Authorization: auth, Accept: "application/json" };
-    const opts = { method, headers };
+    const headers = {
+      Authorization: auth,
+      Accept: "application/json"
+    };
+    const opts = { method: method, headers: headers, redirect: "manual" };
     if (method !== "GET") {
       headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(body || {});
+      opts.body = JSON.stringify(body && typeof body === "object" ? body : {});
     }
+
     const r = await fetch(url, opts);
+    const ct = (r.headers.get("content-type") || "").toLowerCase();
+    const loc = r.headers.get("location") || "";
     const text = await r.text();
+
+    console.log("upstream", method, url, r.status, ct, loc ? "loc=set" : "loc=none");
+
+    if (r.status >= 300 && r.status < 400) {
+      return res.status(502).json({
+        error: "upstream_redirect",
+        status: r.status,
+        content_type: ct,
+        location_host: loc.split("/").slice(0, 3).join("/")
+      });
+    }
+
+    if (!ct.includes("json")) {
+      return res.status(502).json({
+        error: "upstream_not_json",
+        status: r.status,
+        content_type: ct,
+        body_start: text.slice(0, 80)
+      });
+    }
+
     res.status(r.status).type("application/json").send(text || "{}");
   } catch (e) {
     res.status(502).json({ error: "upstream_failed", message: e.message });
@@ -55,7 +81,12 @@ app.post("/proxy/accounts/:id/otp", (req, res) => {
   );
 });
 
+app.use(express.static(__dirname));
+
 app.get("*", (req, res) => {
+  if (req.path.indexOf("/proxy") === 0) {
+    return res.status(404).json({ error: "proxy_not_found" });
+  }
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
