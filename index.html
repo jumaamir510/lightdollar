@@ -57,7 +57,7 @@
   <section id="landing">
     <div class="hero">
       <h1>Higher and Lower.<br/>Same click.</h1>
-      <p>Independent desk. Deriv OAuth 2.0 + trading WebSocket OTP. Not Deriv. Not financial advice.</p>
+      <p>Independent desk. Deriv OAuth 2.0. Not Deriv. Not financial advice.</p>
       <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
       <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
     </div>
@@ -142,14 +142,17 @@
   const REDIRECT_URI = location.origin;
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
-  const ACCOUNTS_URL = "https://api.deriv.com/trading/v1/options/accounts";
 
   let ws, authorized = false, currency = "USD", ping, propTimer;
   let accessToken = "";
   let accountList = [];
 
   function authHeaders() {
-    return { "Authorization": "Bearer " + accessToken, "Accept": "application/json" };
+    return {
+      "Authorization": "Bearer " + accessToken,
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    };
   }
 
   function log(msg, cls) {
@@ -169,13 +172,11 @@
     let s = btoa(String.fromCharCode.apply(null, Array.from(bytes)));
     return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   }
-
   function randomString(len) {
     const bytes = new Uint8Array(len);
     crypto.getRandomValues(bytes);
     return b64url(bytes);
   }
-
   async function sha256b64url(str) {
     const data = new TextEncoder().encode(str);
     const hash = await crypto.subtle.digest("SHA-256", data);
@@ -185,9 +186,9 @@
   async function login() {
     const verifier = randomString(32);
     const state = randomString(16);
-    const challenge = await sha256b64url(verifier);
     sessionStorage.setItem("ld_verifier", verifier);
     sessionStorage.setItem("ld_state", state);
+    const challenge = await sha256b64url(verifier);
     location.href = AUTH_URL
       + "?client_id=" + encodeURIComponent(CLIENT_ID)
       + "&response_type=code"
@@ -215,8 +216,8 @@
       body: body.toString()
     });
     const data = await res.json().catch(function () { return {}; });
-    if (!res.ok) throw new Error(data.error_description || data.error || data.message || ("Token HTTP " + res.status));
-    if (!data.access_token) throw new Error("No access_token in token response");
+    if (!res.ok) throw new Error(data.error_description || data.error || ("Token HTTP " + res.status));
+    if (!data.access_token) throw new Error("No access_token");
     return data;
   }
 
@@ -238,47 +239,38 @@
   function accountIdOf(a) {
     return a.account_id || a.accountId || a.id || a.loginid || a.login_id || a.account || "";
   }
-
   function accountLabel(a) {
     const id = accountIdOf(a);
     const demo = a.is_virtual || a.virtual || a.isVirtual || String(id).indexOf("VR") === 0;
     const cur = a.currency || a.cur || "";
     return (demo ? "Demo " : "Real ") + id + (cur ? " (" + cur + ")" : "");
   }
-
   function pickWsUrl(data) {
     if (!data || typeof data !== "object") return "";
     return data.url || data.websocket_url || data.ws_url || data.wss_url || data.wss || data.endpoint ||
-      (data.data && pickWsUrl(data.data)) ||
-      (data.websocket && pickWsUrl(data.websocket)) || "";
+      (data.data && pickWsUrl(data.data)) || (data.websocket && pickWsUrl(data.websocket)) || "";
   }
-
   function redact(obj) {
     try {
-      const s = JSON.stringify(obj);
-      return s.replace(/"(access_token|token|otp|authorization)":"[^"]*"/gi, '"$1":"***"').slice(0, 280);
-    } catch (e) {
-      return String(obj).slice(0, 280);
-    }
+      return JSON.stringify(obj).replace(/"(access_token|token|otp|authorization)":"[^"]*"/gi, '"$1":"***"').slice(0, 280);
+    } catch (e) { return ""; }
   }
 
   async function apiJson(url, opts) {
     const res = await fetch(url, opts);
     const text = await res.text();
     let data = {};
-    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { raw: text.slice(0, 200) }; }
-    if (!res.ok) {
-      throw new Error((data.message || data.error || data.error_description || ("HTTP " + res.status)) + " " + redact(data));
-    }
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { raw: text.slice(0, 160) }; }
+    if (!res.ok) throw new Error((data.message || data.error || ("HTTP " + res.status)) + " " + redact(data));
     return data;
   }
 
   async function loadAccountsAndConnect() {
-    log("GET trading accounts…");
-    const data = await apiJson(ACCOUNTS_URL, { headers: authHeaders() });
+    log("GET /proxy/accounts …");
+    const data = await apiJson("/proxy/accounts", { headers: authHeaders() });
     const list = data.accounts || data.data || data.items || (Array.isArray(data) ? data : []);
     if (!Array.isArray(list) || !list.length) {
-      log("No accounts in response: " + redact(data), "bad");
+      log("No accounts: " + redact(data), "bad");
       return;
     }
     accountList = list;
@@ -298,23 +290,20 @@
     const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
     const acc = accountList[i];
     const id = accountIdOf(acc);
-    if (!id) {
-      log("Could not read account id: " + redact(acc), "bad");
-      return;
-    }
+    if (!id) { log("No account id: " + redact(acc), "bad"); return; }
     currency = acc.currency || acc.cur || currency;
-    log("POST OTP for account " + id + "…");
-    const otpData = await apiJson(ACCOUNTS_URL + "/" + encodeURIComponent(id) + "/otp", {
+    log("POST OTP for " + id + " …");
+    const otpData = await apiJson("/proxy/accounts/" + encodeURIComponent(id) + "/otp", {
       method: "POST",
-      headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+      headers: authHeaders(),
       body: "{}"
     });
     const wsUrl = pickWsUrl(otpData);
     if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) {
-      log("OTP did not return a wss URL: " + redact(otpData), "bad");
+      log("OTP had no wss URL: " + redact(otpData), "bad");
       return;
     }
-    log("OTP ok. Opening returned WebSocket…", "ok");
+    log("OTP ok. Opening returned socket…", "ok");
     openReturnedSocket(wsUrl);
   }
 
@@ -327,22 +316,20 @@
     authorized = false;
     document.getElementById("hedgeBtn").disabled = true;
     document.getElementById("statusText").textContent = "Opening trading socket…";
-
     ws = new WebSocket(wsUrl);
 
     ws.onopen = function () {
       log("Socket open", "ok");
       ws.send(JSON.stringify({ authorize: accessToken }));
-      ws.send(JSON.stringify({ ping: 1 }));
       ping = setInterval(function () {
         if (ws.readyState === 1) ws.send(JSON.stringify({ ping: 1 }));
       }, 20000);
       setTimeout(function () {
         if (!authorized && ws && ws.readyState === 1) {
-          log("No authorize echo — treating OTP socket as already authed", "info");
           authorized = true;
           document.getElementById("hedgeBtn").disabled = false;
           document.getElementById("statusText").textContent = "Connected";
+          log("No authorize echo — using OTP socket", "info");
           onMarketChange();
         }
       }, 1500);
@@ -351,30 +338,23 @@
     ws.onmessage = function (ev) {
       let data;
       try { data = JSON.parse(ev.data); } catch (e) { return; }
-      if (data.error) {
-        log((data.error.message || data.error.code || JSON.stringify(data.error)), "bad");
-        return;
-      }
+      if (data.error) { log(data.error.message || data.error.code || "error", "bad"); return; }
       const type = data.msg_type || data.type || "";
-
       if (type === "authorize" || data.authorize) {
         authorized = true;
         const a = data.authorize || data.data || {};
         currency = a.currency || currency;
-        const demo = a.is_virtual;
         const lid = a.loginid || a.login_id || "";
-        document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + (lid ? " · " + lid : " connected");
+        document.getElementById("statusText").textContent = (a.is_virtual ? "Demo" : "Real") + (lid ? " · " + lid : "");
         if (a.balance != null) document.getElementById("balanceText").textContent = Number(a.balance).toFixed(2) + " " + currency;
         document.getElementById("hedgeBtn").disabled = false;
-        log("Ready " + (lid || ""), "ok");
+        log("Ready " + lid, "ok");
         ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
         onMarketChange();
       }
       if (type === "balance" || data.balance) {
         const b = data.balance && typeof data.balance === "object" ? data.balance : data;
-        if (b.balance != null) {
-          document.getElementById("balanceText").textContent = Number(b.balance).toFixed(2) + " " + (b.currency || currency);
-        }
+        if (b.balance != null) document.getElementById("balanceText").textContent = Number(b.balance).toFixed(2) + " " + (b.currency || currency);
       }
       if (type === "tick" || data.tick) {
         const q = (data.tick && data.tick.quote) || data.quote;
@@ -392,9 +372,7 @@
       if (type === "buy" || data.buy) {
         const b = data.buy || data;
         log("Order " + (b.contract_id || "") + " stake $" + (b.buy_price || ""), "info");
-        if (b.contract_id) {
-          ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: b.contract_id, subscribe: 1 }));
-        }
+        if (b.contract_id) ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: b.contract_id, subscribe: 1 }));
       }
       if (type === "proposal_open_contract" && data.proposal_open_contract && data.proposal_open_contract.is_sold) {
         const c = data.proposal_open_contract;
@@ -408,7 +386,7 @@
       clearInterval(ping);
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
-      log("WS closed code " + ev.code + (ev.reason ? " " + ev.reason : ""), "bad");
+      log("WS closed code " + ev.code, "bad");
     };
   }
 
@@ -469,26 +447,20 @@
   async function startTradingSession(token) {
     accessToken = token;
     showDesk();
-    try {
-      await loadAccountsAndConnect();
-    } catch (e) {
-      log(e.message, "bad");
-    }
+    try { await loadAccountsAndConnect(); }
+    catch (e) { log(e.message, "bad"); }
   }
 
   async function boot() {
     const q = new URLSearchParams(location.search);
-    const err = q.get("error");
-    const code = q.get("code");
-    const state = q.get("state");
-    if (err) {
-      document.getElementById("bootMsg").textContent = "Deriv OAuth error: " + err + " " + (q.get("error_description") || "");
+    if (q.get("error")) {
+      document.getElementById("bootMsg").textContent = "OAuth error: " + q.get("error");
       return;
     }
-    if (code) {
-      document.getElementById("bootMsg").textContent = "Got code. Exchanging token…";
+    if (q.get("code")) {
+      document.getElementById("bootMsg").textContent = "Exchanging token…";
       try {
-        const tok = await exchangeCode(code, state);
+        const tok = await exchangeCode(q.get("code"), q.get("state"));
         sessionStorage.setItem("ld_access", tok.access_token);
         sessionStorage.removeItem("ld_verifier");
         history.replaceState({}, "", location.pathname || "/");
