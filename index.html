@@ -86,10 +86,10 @@
             <option value="R_25">Volatility 25</option>
             <option value="1HZ25V">Volatility 25 (1s)</option>
             <option value="R_50">Volatility 50</option>
-            <option value="1HZ50V">Volatility 50 (1s)</option>
+            <option value="1HZ50V" selected>Volatility 50 (1s)</option>
             <option value="R_75">Volatility 75</option>
             <option value="1HZ75V">Volatility 75 (1s)</option>
-            <option value="R_100" selected>Volatility 100</option>
+            <option value="R_100">Volatility 100</option>
             <option value="1HZ100V">Volatility 100 (1s)</option>
             <option value="JD10">Jump 10</option>
             <option value="JD25">Jump 25</option>
@@ -146,6 +146,7 @@
   let ws, authorized = false, currency = "USD", ping, propTimer;
   let accessToken = "";
   let accountList = [];
+  let lastProposal = { CALL: null, PUT: null };
 
   function authHeaders() {
     return {
@@ -241,8 +242,13 @@
     try {
       return JSON.stringify(obj)
         .replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"')
-        .slice(0, 280);
+        .slice(0, 320);
     } catch (e) { return ""; }
+  }
+
+  function topKeys(obj) {
+    if (!obj || typeof obj !== "object") return "";
+    return Object.keys(obj).join(",");
   }
 
   async function apiJson(url, opts) {
@@ -256,17 +262,37 @@
 
   function applyAccount(a) {
     currency = a.currency || "USD";
-    const demo = String(a.account_type || "").toLowerCase() === "demo" || String(a.account_id || "").indexOf("VR") === 0;
+    const demo = String(a.account_type || "").toLowerCase() === "demo";
     document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + " · " + a.account_id;
     if (a.balance != null) {
       document.getElementById("balanceText").textContent = Number(a.balance).toFixed(2) + " " + currency;
     }
   }
 
+  function contractPayload(side, amount, barrier) {
+    const symbol = document.getElementById("symbol").value;
+    const ticks = parseInt(document.getElementById("ticks").value, 10);
+    return {
+      amount: amount,
+      basis: "stake",
+      contract_type: side,
+      currency: currency,
+      duration: ticks,
+      duration_unit: "ticks",
+      underlying_symbol: symbol,
+      barrier: barrier
+    };
+  }
+
+  function wsSend(obj) {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify(obj));
+  }
+
   async function loadAccountsAndConnect() {
     log("GET /proxy/accounts …");
     const data = await apiJson("/proxy/accounts", { headers: authHeaders() });
-    const list = (data && data.data) || data.accounts || [];
+    const list = (data && data.data) || [];
     if (!Array.isArray(list) || !list.length) {
       log("No accounts: " + redact(data), "bad");
       return;
@@ -313,6 +339,7 @@
   function openReturnedSocket(wsUrl) {
     if (ws) { clearInterval(ping); try { ws.close(); } catch (e) {} }
     authorized = false;
+    lastProposal = { CALL: null, PUT: null };
     document.getElementById("hedgeBtn").disabled = true;
     document.getElementById("statusText").textContent = "Opening trading socket…";
 
@@ -321,7 +348,7 @@
     ws.onopen = function () {
       authorized = true;
       document.getElementById("hedgeBtn").disabled = false;
-      log("Socket open (OTP). No legacy authorize.", "ok");
+      log("Socket open (OTP)", "ok");
       const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
       if (accountList[i]) applyAccount(accountList[i]);
       onMarketChange();
@@ -330,38 +357,61 @@
     ws.onmessage = function (ev) {
       let data;
       try { data = JSON.parse(ev.data); } catch (e) { return; }
+
       if (data.error) {
-        log(data.error.message || data.error.code || JSON.stringify(data.error), "bad");
+        const msg = data.error.message || data.error.code || JSON.stringify(data.error);
+        log(msg, "bad");
         return;
       }
-      const type = data.msg_type || data.type || "";
-      if (type === "tick" || data.tick) {
-        const q = (data.tick && data.tick.quote) || data.quote || data.spot;
-        if (q != null) document.getElementById("livePrice").textContent = q;
+
+      const tick = data.tick || (data.data && data.data.tick) || data.data;
+      const quote = (data.tick && data.tick.quote) || data.quote || data.spot ||
+        (tick && (tick.quote || tick.spot || tick.price));
+      if (quote != null && (data.tick || data.quote || data.spot || (tick && tick.quote))) {
+        document.getElementById("livePrice").textContent = quote;
       }
-      if (type === "proposal" || data.proposal) {
-        const p = data.proposal && typeof data.proposal === "object" ? data.proposal : data;
-        if (p.payout != null) {
-          const net = (p.payout - (p.ask_price || p.price || 0)).toFixed(2);
-          const echo = data.echo_req || {};
-          const id = echo.contract_type === "PUT" ? "lowerProposal" : "higherProposal";
-          document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
+
+      const prop = data.proposal || (data.data && data.data.proposal) ||
+        (data.data && data.data.payout != null ? data.data : null);
+      if (prop && (prop.payout != null || prop.id || prop.proposal_id)) {
+        const payout = prop.payout;
+        const ask = prop.ask_price || prop.price || 0;
+        const echo = data.echo_req || prop;
+        let side = echo.contract_type || prop.contract_type;
+        if (side !== "PUT" && side !== "CALL") {
+          side = lastProposal.CALL && !prop._used ? "CALL" : side;
+        }
+        if (side === "PUT" || side === "CALL") {
+          lastProposal[side] = prop.id || prop.proposal_id || prop.contract_id || null;
+          if (payout != null) {
+            const net = (payout - ask).toFixed(2);
+            const id = side === "PUT" ? "lowerProposal" : "higherProposal";
+            document.getElementById(id).textContent = "Payout $" + Number(payout).toFixed(2) + " · net +$" + net;
+          }
         }
       }
-      if (type === "buy" || data.buy) {
-        const b = data.buy || data;
+
+      if (data.buy || (data.data && data.data.contract_id && data.msg_type === "buy")) {
+        const b = data.buy || data.data || {};
         log("Order " + (b.contract_id || b.id || "") + " stake $" + (b.buy_price || b.price || ""), "info");
       }
-      if (type === "proposal_open_contract" && data.proposal_open_contract && data.proposal_open_contract.is_sold) {
-        const c = data.proposal_open_contract;
-        const side = c.contract_type === "CALL" ? "HIGHER" : "LOWER";
-        if (c.profit > 0) log(side + " win +$" + Number(c.profit).toFixed(2), "ok");
-        else log(side + " loss $" + Number(c.profit).toFixed(2), "bad");
+
+      const poc = data.proposal_open_contract || (data.data && data.data.proposal_open_contract);
+      if (poc && poc.is_sold) {
+        const side = poc.contract_type === "CALL" ? "HIGHER" : "LOWER";
+        if (poc.profit > 0) log(side + " win +$" + Number(poc.profit).toFixed(2), "ok");
+        else log(side + " loss $" + Number(poc.profit).toFixed(2), "bad");
+      }
+
+      if (!data.tick && !data.proposal && !data.buy && !poc) {
+        const keys = topKeys(data);
+        if (keys && keys !== "req_id" && keys !== "echo_req") {
+          log("WS msg keys: " + keys, "info");
+        }
       }
     };
 
     ws.onclose = function (ev) {
-      clearInterval(ping);
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
       log("WS closed code " + ev.code, "bad");
@@ -372,43 +422,37 @@
     if (!ws || ws.readyState !== 1) return;
     const symbol = document.getElementById("symbol").value;
     document.getElementById("livePrice").textContent = "…";
-    try { ws.send(JSON.stringify({ forget_all: "ticks" })); } catch (e) {}
-    setTimeout(function () {
-      if (!ws || ws.readyState !== 1) return;
-      ws.send(JSON.stringify({ ticks: symbol, subscribe: 1 }));
-      requestProposals();
-    }, 200);
+    lastProposal = { CALL: null, PUT: null };
+    wsSend({ ticks: { underlying_symbol: symbol } });
+    requestProposals();
   }
 
   function requestProposals() {
     if (!authorized || !ws || ws.readyState !== 1) return;
     clearTimeout(propTimer);
     propTimer = setTimeout(function () {
-      const symbol = document.getElementById("symbol").value;
-      const ticks = parseInt(document.getElementById("ticks").value, 10);
       const hb = document.getElementById("higherBarrier").value.trim();
       const lb = document.getElementById("lowerBarrier").value.trim();
       const hs = parseFloat(document.getElementById("higherStake").value);
       const ls = parseFloat(document.getElementById("lowerStake").value);
+      const ticks = parseInt(document.getElementById("ticks").value, 10);
       if (ticks < 5 || ticks > 10) return;
-      const base = { proposal: 1, basis: "stake", currency: currency, duration: ticks, duration_unit: "t", symbol: symbol };
       if (/^[+-]\d+(\.\d+)?$/.test(hb) && hs >= 0.35) {
-        ws.send(JSON.stringify(Object.assign({}, base, { amount: hs, contract_type: "CALL", barrier: hb })));
+        wsSend({ proposal: contractPayload("CALL", hs, hb) });
       }
       if (/^[+-]\d+(\.\d+)?$/.test(lb) && ls >= 0.35) {
-        ws.send(JSON.stringify(Object.assign({}, base, { amount: ls, contract_type: "PUT", barrier: lb })));
+        wsSend({ proposal: contractPayload("PUT", ls, lb) });
       }
     }, 350);
   }
 
   function executeHedge() {
     if (!authorized) return;
-    const symbol = document.getElementById("symbol").value;
-    const ticks = parseInt(document.getElementById("ticks").value, 10);
     const hb = document.getElementById("higherBarrier").value.trim();
     const lb = document.getElementById("lowerBarrier").value.trim();
     const hs = parseFloat(document.getElementById("higherStake").value);
     const ls = parseFloat(document.getElementById("lowerStake").value);
+    const ticks = parseInt(document.getElementById("ticks").value, 10);
     if (ticks < 5 || ticks > 10 || hs < 0.35 || ls < 0.35) {
       alert("Ticks 5–10. Each stake at least 0.35.");
       return;
@@ -417,10 +461,18 @@
       alert("Barriers must look like +0.50 or -1.25");
       return;
     }
-    log("Sending both legs on " + symbol);
-    const p = { basis: "stake", currency: currency, duration: ticks, duration_unit: "t", symbol: symbol };
-    ws.send(JSON.stringify({ buy: 1, price: hs, parameters: Object.assign({ amount: hs, contract_type: "CALL", barrier: hb }, p) }));
-    ws.send(JSON.stringify({ buy: 1, price: ls, parameters: Object.assign({ amount: ls, contract_type: "PUT", barrier: lb }, p) }));
+    log("Sending both legs on " + document.getElementById("symbol").value);
+
+    if (lastProposal.CALL) {
+      wsSend({ buy: { proposal_id: lastProposal.CALL, price: hs } });
+    } else {
+      wsSend({ buy: Object.assign({ price: hs }, contractPayload("CALL", hs, hb)) });
+    }
+    if (lastProposal.PUT) {
+      wsSend({ buy: { proposal_id: lastProposal.PUT, price: ls } });
+    } else {
+      wsSend({ buy: Object.assign({ price: ls }, contractPayload("PUT", ls, lb)) });
+    }
   }
 
   async function startTradingSession(token) {
