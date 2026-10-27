@@ -39,7 +39,7 @@
     .hi { border-top: 3px solid var(--up); }
     .lo { border-top: 3px solid var(--down); }
     .quote { min-height: 38px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
-    .log { height: 240px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .log { height: 260px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
     .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
     .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 40px 20px; line-height: 1.6; }
@@ -72,7 +72,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo. Rise/Fall uses ticks (working). Higher/Lower is not offered on ticks — this desk uses seconds + relative barrier. Hedging both sides is not a locked profit (you already saw +0.27 vs −0.35). Wait for Payout, then Launch once.</div>
+    <div class="warn">Demo. Rise/Fall on ticks works. Higher/Lower is a different contract (CALL/PUT + relative barrier, usually seconds — not ticks). Hedging both Rise and Fall is not a locked profit (+0.27 vs −0.35 is the payout gap). Wait for Payout, then Launch once.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -105,11 +105,11 @@
         <div id="durSecsWrap" style="display:none">
           <label>Duration (seconds)</label>
           <select id="secs" onchange="requestProposals()">
-            <option value="15" selected>15 seconds</option>
+            <option value="15">15 seconds</option>
             <option value="30">30 seconds</option>
-            <option value="45">45 seconds</option>
-            <option value="60">60 seconds</option>
-            <option value="120">2 minutes (120s)</option>
+            <option value="60" selected>60 seconds</option>
+            <option value="120">120 seconds</option>
+            <option value="300">5 minutes (300s)</option>
           </select>
         </div>
       </div>
@@ -117,8 +117,8 @@
     <div class="grid">
       <div class="card hi">
         <h3 style="margin:0;color:var(--up)" id="hiTitle">Rise (CALL)</h3>
-        <label>Relative barrier (Higher/Lower only, must start with + or −)</label>
-        <input id="higherBarrier" value="-0.1" oninput="requestProposals()" />
+        <label>Relative barrier (Higher/Lower only)</label>
+        <input id="higherBarrier" value="-0.035" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="higherProposal">Waiting for tick…</div>
@@ -126,7 +126,7 @@
       <div class="card lo">
         <h3 style="margin:0;color:var(--down)" id="loTitle">Fall (PUT)</h3>
         <label>Relative barrier (Higher/Lower only)</label>
-        <input id="lowerBarrier" value="+0.1" oninput="requestProposals()" />
+        <input id="lowerBarrier" value="+0.035" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="lowerProposal">Waiting for tick…</div>
@@ -157,6 +157,8 @@
   let reqSeq = 1;
   let gotTick = false;
   let propTimer = null;
+  let manualClose = false;
+  let reconnecting = false;
 
   function authHeaders() {
     return { "Authorization": "Bearer " + accessToken, "Accept": "application/json", "Content-Type": "application/json" };
@@ -223,6 +225,7 @@
     document.getElementById("btnOut").style.display = "inline-block";
   }
   function logout() {
+    manualClose = true;
     sessionStorage.removeItem("ld_access");
     sessionStorage.removeItem("ld_verifier");
     sessionStorage.removeItem("ld_state");
@@ -231,7 +234,7 @@
   }
   function redact(obj) {
     try {
-      return JSON.stringify(obj).replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"').slice(0, 360);
+      return JSON.stringify(obj).replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"').slice(0, 400);
     } catch (e) { return ""; }
   }
   async function apiJson(url, opts) {
@@ -274,6 +277,39 @@
     if (!ws || ws.readyState !== 1) return;
     obj.req_id = reqSeq++;
     ws.send(JSON.stringify(obj));
+  }
+  function summarizeContracts(cf) {
+    const avail = (cf && (cf.available || cf.data || cf.contracts)) || [];
+    if (!Array.isArray(avail) || !avail.length) {
+      log("contracts_for: no available[] " + redact(cf), "info");
+      return;
+    }
+    const hl = avail.filter(function (c) {
+      return c.barriers === 1 || c.barrier_category === "euro_non_atm" ||
+        /higher|lower/i.test(String(c.contract_display || c.contract_category || ""));
+    });
+    log("contracts_for: " + avail.length + " entries, one-barrier/HL-like: " + hl.length, "ok");
+    const seen = {};
+    avail.slice(0, 12).forEach(function (c) {
+      const key = [c.contract_type, c.barrier_category, c.barriers, c.expiry_type, c.min_contract_duration].join("|");
+      if (seen[key]) return;
+      seen[key] = true;
+      log("type " + redact({
+        contract_type: c.contract_type,
+        display: c.contract_display,
+        category: c.contract_category,
+        barrier_category: c.barrier_category,
+        barriers: c.barriers,
+        expiry_type: c.expiry_type,
+        min: c.min_contract_duration,
+        max: c.max_contract_duration
+      }), "info");
+    });
+    if (!hl.length) log("No Higher/Lower-style contract in contracts_for. This book may only allow Rise/Fall.", "bad");
+  }
+  function askContractsFor() {
+    const symbol = document.getElementById("symbol").value;
+    wsSend({ contracts_for: symbol, currency: currency, product_type: "basic" });
   }
   function onModeChange() {
     const hl = isHL();
@@ -318,17 +354,20 @@
   }
   function switchAccount() { connectSelectedAccount().catch(function (e) { log(e.message, "bad"); }); }
   function openReturnedSocket(wsUrl) {
-    if (ws) try { ws.close(); } catch (e) {}
+    if (ws) { manualClose = true; try { ws.close(); } catch (e) {} }
+    manualClose = false;
     authorized = false;
     gotTick = false;
     document.getElementById("hedgeBtn").disabled = true;
     ws = new WebSocket(wsUrl);
     ws.onopen = function () {
       authorized = true;
+      reconnecting = false;
       document.getElementById("hedgeBtn").disabled = false;
       log("Socket open (OTP)", "ok");
       const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
       if (accountList[i]) applyAccount(accountList[i]);
+      askContractsFor();
       onModeChange();
       onMarketChange();
     };
@@ -338,8 +377,13 @@
       if (data.error) {
         const e = data.error;
         log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
+        if (data.echo_req && /contracts_for/.test(JSON.stringify(data.echo_req))) {
+          const symbol = document.getElementById("symbol").value;
+          wsSend({ contracts_for: 1, underlying_symbol: symbol, currency: currency });
+        }
         return;
       }
+      if (data.contracts_for) summarizeContracts(data.contracts_for);
       if (data.tick && data.tick.quote != null) {
         document.getElementById("livePrice").textContent = data.tick.quote;
         if (!gotTick) { gotTick = true; requestProposals(); }
@@ -367,6 +411,13 @@
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
       log("WS closed code " + ev.code, "bad");
+      if (!manualClose && accessToken && accountList.length && !reconnecting) {
+        reconnecting = true;
+        log("OTP socket expired (~120s). Refreshing…", "info");
+        setTimeout(function () {
+          connectSelectedAccount().catch(function (e) { log(e.message, "bad"); reconnecting = false; });
+        }, 800);
+      }
     };
   }
   function onMarketChange() {
@@ -375,6 +426,7 @@
     document.getElementById("livePrice").textContent = "…";
     document.getElementById("higherProposal").textContent = "Waiting for tick…";
     document.getElementById("lowerProposal").textContent = "Waiting for tick…";
+    askContractsFor();
     wsSend({ ticks: document.getElementById("symbol").value, subscribe: 1 });
   }
   function requestProposals() {
@@ -388,7 +440,7 @@
       const ls = parseFloat(document.getElementById("lowerStake").value);
       const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
       const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-      if (hl && (!hb || !lb)) { log("Higher/Lower needs barriers like -0.1 and +0.1", "bad"); return; }
+      if (hl && (!hb || !lb)) { log("Higher/Lower needs relative barriers like -0.035 and +0.035", "bad"); return; }
       if (hs >= 0.35) {
         log(hl ? ("Quote CALL Higher " + hb + " " + document.getElementById("secs").value + "s") : "Quote CALL Rise ticks", "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
