@@ -74,19 +74,19 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Hedging both sides is not a locked profit. You can lose one or both stakes. Use demo first. Stake 0.35. Barrier size depends on the index (V75 needs a much larger offset than V10).</div>
+    <div class="warn">Hedging both sides is not a locked profit. You can lose one or both stakes. Use demo first. Stake 0.35. Wait for payout quotes before Launch Hedge.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
         <div>
           <label>Index</label>
           <select id="symbol" onchange="onMarketChange()">
-            <option value="R_10">Volatility 10</option>
+            <option value="R_10" selected>Volatility 10</option>
             <option value="1HZ10V">Volatility 10 (1s)</option>
             <option value="R_25">Volatility 25</option>
             <option value="1HZ25V">Volatility 25 (1s)</option>
             <option value="R_50">Volatility 50</option>
-            <option value="1HZ50V" selected>Volatility 50 (1s)</option>
+            <option value="1HZ50V">Volatility 50 (1s)</option>
             <option value="R_75">Volatility 75</option>
             <option value="1HZ75V">Volatility 75 (1s)</option>
             <option value="R_100">Volatility 100</option>
@@ -272,7 +272,7 @@
       currency: currency,
       duration: parseInt(document.getElementById("ticks").value, 10),
       duration_unit: "t",
-      symbol: document.getElementById("symbol").value,
+      underlying_symbol: document.getElementById("symbol").value,
       barrier: barrier
     };
   }
