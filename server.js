@@ -3,7 +3,7 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const DERIV = "https://api.deriv.com";
+const DERIV = "https://api.derivws.com";
 
 app.use(express.json({ limit: "16kb" }));
 
@@ -33,7 +33,7 @@ async function pass(res, url, method, auth, body) {
     const loc = r.headers.get("location") || "";
     const text = await r.text();
 
-    console.log("upstream", method, url, r.status, ct, loc ? "loc=set" : "loc=none");
+    console.log("upstream", method, url.replace(/otp=[^&]+/gi, "otp=***"), r.status, ct);
 
     if (r.status >= 300 && r.status < 400) {
       return res.status(502).json({
