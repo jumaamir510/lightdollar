@@ -196,7 +196,7 @@
       + "&code_challenge=" + encodeURIComponent(challenge)
       + "&code_challenge_method=S256"
       + "&state=" + encodeURIComponent(state)
-      + "&scope=" + encodeURIComponent("read trade trading_information");
+      + "&scope=trade";
   }
 
   async function exchangeCode(code, state) {
