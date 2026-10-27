@@ -195,7 +195,8 @@
       + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
       + "&code_challenge=" + encodeURIComponent(challenge)
       + "&code_challenge_method=S256"
-      + "&state=" + encodeURIComponent(state);
+      + "&state=" + encodeURIComponent(state)
+      + "&scope=" + encodeURIComponent("read trade trading_information");
   }
 
   async function exchangeCode(code, state) {
