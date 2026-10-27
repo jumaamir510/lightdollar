@@ -53,7 +53,6 @@
       <button class="btn btn-brand" id="btnIn" type="button" onclick="login()">Login with Deriv</button>
     </div>
   </nav>
-
   <section id="landing">
     <div class="hero">
       <h1>Higher and Lower.<br/>Same click.</h1>
@@ -62,7 +61,6 @@
       <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
     </div>
   </section>
-
   <main class="desk" id="desk">
     <div class="card row">
       <div style="min-width:220px">
@@ -74,7 +72,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo. Higher/Lower uses CALLE/PUTE with a relative barrier (must start with + or −). Wait for Payout in both boxes, then Launch Hedge once. Stake 0.35.</div>
+    <div class="warn">Demo. Mode Rise/Fall has no barrier (proves quotes). Mode Higher/Lower uses CALL/PUT with a relative barrier like -0.5. Wait for Payout, then Launch Hedge once.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -91,11 +89,13 @@
             <option value="1HZ75V">Volatility 75 (1s)</option>
             <option value="R_100">Volatility 100</option>
             <option value="1HZ100V">Volatility 100 (1s)</option>
-            <option value="JD10">Jump 10</option>
-            <option value="JD25">Jump 25</option>
-            <option value="JD50">Jump 50</option>
-            <option value="JD75">Jump 75</option>
-            <option value="JD100">Jump 100</option>
+          </select>
+        </div>
+        <div>
+          <label>Contract</label>
+          <select id="mode" onchange="requestProposals()">
+            <option value="rf" selected>Rise / Fall (no barrier)</option>
+            <option value="hl">Higher / Lower (relative barrier)</option>
           </select>
         </div>
         <div>
@@ -106,16 +106,16 @@
     </div>
     <div class="grid">
       <div class="card hi">
-        <h3 style="margin:0;color:var(--up)">Higher (CALLE)</h3>
-        <label>Relative barrier</label>
+        <h3 style="margin:0;color:var(--up)" id="hiTitle">Rise (CALL)</h3>
+        <label>Relative barrier (Higher/Lower only)</label>
         <input id="higherBarrier" value="-0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="higherProposal">Waiting for tick…</div>
       </div>
       <div class="card lo">
-        <h3 style="margin:0;color:var(--down)">Lower (PUTE)</h3>
-        <label>Relative barrier</label>
+        <h3 style="margin:0;color:var(--down)" id="loTitle">Fall (PUT)</h3>
+        <label>Relative barrier (Higher/Lower only)</label>
         <input id="lowerBarrier" value="+0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
@@ -131,12 +131,10 @@
       <div class="log" id="logBox"></div>
     </div>
   </main>
-
   <footer>
     LightDollar is independent software using the Deriv API. Not owned or endorsed by Deriv Group.<br />
     Digital options can wipe a balance quickly. You are responsible for your account and trades.
   </footer>
-
 <script>
   const CLIENT_ID = "34LSS3ByXbwxLCYp5i3Vd";
   const REDIRECT_URI = location.origin;
@@ -151,26 +149,16 @@
   let propTimer = null;
 
   function authHeaders() {
-    return {
-      "Authorization": "Bearer " + accessToken,
-      "Accept": "application/json",
-      "Content-Type": "application/json"
-    };
+    return { "Authorization": "Bearer " + accessToken, "Accept": "application/json", "Content-Type": "application/json" };
   }
-
   function log(msg, cls) {
     const box = document.getElementById("logBox");
-    if (!box) {
-      const boot = document.getElementById("bootMsg");
-      if (boot) boot.textContent = msg;
-      return;
-    }
+    if (!box) { const boot = document.getElementById("bootMsg"); if (boot) boot.textContent = msg; return; }
     const d = document.createElement("div");
     d.className = cls || "info";
     d.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
     box.prepend(d);
   }
-
   function b64url(bytes) {
     let s = btoa(String.fromCharCode.apply(null, Array.from(bytes)));
     return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -181,11 +169,9 @@
     return b64url(bytes);
   }
   async function sha256b64url(str) {
-    const data = new TextEncoder().encode(str);
-    const hash = await crypto.subtle.digest("SHA-256", data);
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
     return b64url(new Uint8Array(hash));
   }
-
   async function login() {
     const verifier = randomString(32);
     const state = randomString(16);
@@ -201,18 +187,14 @@
       + "&state=" + encodeURIComponent(state)
       + "&scope=trade";
   }
-
   async function exchangeCode(code, state) {
     const savedState = sessionStorage.getItem("ld_state");
     const verifier = sessionStorage.getItem("ld_verifier");
     if (!verifier) throw new Error("Missing PKCE verifier. Login again from this site.");
     if (savedState && state && savedState !== state) throw new Error("OAuth state mismatch.");
     const body = new URLSearchParams({
-      grant_type: "authorization_code",
-      code: code,
-      redirect_uri: REDIRECT_URI,
-      client_id: CLIENT_ID,
-      code_verifier: verifier
+      grant_type: "authorization_code", code: code, redirect_uri: REDIRECT_URI,
+      client_id: CLIENT_ID, code_verifier: verifier
     });
     const res = await fetch(TOKEN_URL, {
       method: "POST",
@@ -224,14 +206,12 @@
     if (!data.access_token) throw new Error("No access_token");
     return data;
   }
-
   function showDesk() {
     document.getElementById("landing").style.display = "none";
     document.getElementById("desk").style.display = "block";
     document.getElementById("btnIn").style.display = "none";
     document.getElementById("btnOut").style.display = "inline-block";
   }
-
   function logout() {
     sessionStorage.removeItem("ld_access");
     sessionStorage.removeItem("ld_verifier");
@@ -239,15 +219,11 @@
     if (ws) try { ws.close(); } catch (e) {}
     location.href = REDIRECT_URI;
   }
-
   function redact(obj) {
     try {
-      return JSON.stringify(obj)
-        .replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"')
-        .slice(0, 360);
+      return JSON.stringify(obj).replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"').slice(0, 360);
     } catch (e) { return ""; }
   }
-
   async function apiJson(url, opts) {
     const res = await fetch(url, opts);
     const text = await res.text();
@@ -256,16 +232,12 @@
     if (!res.ok) throw new Error((data.message || data.error || ("HTTP " + res.status)) + " " + redact(data));
     return data;
   }
-
   function applyAccount(a) {
     currency = a.currency || "USD";
     const demo = String(a.account_type || "").toLowerCase() === "demo";
     document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + " · " + a.account_id;
-    if (a.balance != null) {
-      document.getElementById("balanceText").textContent = Number(a.balance).toFixed(2) + " " + currency;
-    }
+    if (a.balance != null) document.getElementById("balanceText").textContent = Number(a.balance).toFixed(2) + " " + currency;
   }
-
   function relBarrier(str) {
     var s = String(str || "").trim();
     if (!s) return null;
@@ -273,34 +245,30 @@
     if (!/^[+-]\d+(\.\d+)?$/.test(s)) return null;
     return s;
   }
-
+  function isHL() { return document.getElementById("mode").value === "hl"; }
   function contractParams(side, amount, barrierRel) {
-    return {
+    const p = {
       amount: amount,
       basis: "stake",
       contract_type: side,
       currency: currency,
       duration: parseInt(document.getElementById("ticks").value, 10),
       duration_unit: "t",
-      underlying_symbol: document.getElementById("symbol").value,
-      barrier: barrierRel
+      underlying_symbol: document.getElementById("symbol").value
     };
+    if (barrierRel) p.barrier = barrierRel;
+    return p;
   }
-
   function wsSend(obj) {
     if (!ws || ws.readyState !== 1) return;
     obj.req_id = reqSeq++;
     ws.send(JSON.stringify(obj));
   }
-
   async function loadAccountsAndConnect() {
     log("GET /proxy/accounts …");
     const data = await apiJson("/proxy/accounts", { headers: authHeaders() });
     const list = (data && data.data) || [];
-    if (!Array.isArray(list) || !list.length) {
-      log("No accounts: " + redact(data), "bad");
-      return;
-    }
+    if (!Array.isArray(list) || !list.length) { log("No accounts: " + redact(data), "bad"); return; }
     accountList = list;
     const sel = document.getElementById("accountSelector");
     sel.innerHTML = "";
@@ -314,7 +282,6 @@
     log("Accounts loaded: " + list.length, "ok");
     await connectSelectedAccount();
   }
-
   async function connectSelectedAccount() {
     const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
     const acc = accountList[i];
@@ -323,32 +290,20 @@
     applyAccount(acc);
     log("POST OTP for " + id + " …");
     const otpData = await apiJson("/proxy/accounts/" + encodeURIComponent(id) + "/otp", {
-      method: "POST",
-      headers: authHeaders(),
-      body: "{}"
+      method: "POST", headers: authHeaders(), body: "{}"
     });
     const wsUrl = otpData && otpData.data && otpData.data.url;
-    if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) {
-      log("OTP had no data.url: " + redact(otpData), "bad");
-      return;
-    }
+    if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) { log("OTP had no data.url: " + redact(otpData), "bad"); return; }
     log("OTP ok. Opening trading socket…", "ok");
     openReturnedSocket(wsUrl);
   }
-
-  function switchAccount() {
-    connectSelectedAccount().catch(function (e) { log(e.message, "bad"); });
-  }
-
+  function switchAccount() { connectSelectedAccount().catch(function (e) { log(e.message, "bad"); }); }
   function openReturnedSocket(wsUrl) {
     if (ws) try { ws.close(); } catch (e) {}
     authorized = false;
     gotTick = false;
     document.getElementById("hedgeBtn").disabled = true;
-    document.getElementById("statusText").textContent = "Opening trading socket…";
-
     ws = new WebSocket(wsUrl);
-
     ws.onopen = function () {
       authorized = true;
       document.getElementById("hedgeBtn").disabled = false;
@@ -357,59 +312,44 @@
       if (accountList[i]) applyAccount(accountList[i]);
       onMarketChange();
     };
-
     ws.onmessage = function (ev) {
       let data;
       try { data = JSON.parse(ev.data); } catch (e) { return; }
-
       if (data.error) {
         const e = data.error;
         log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
         return;
       }
-
       if (data.tick && data.tick.quote != null) {
         document.getElementById("livePrice").textContent = data.tick.quote;
-        if (!gotTick) {
-          gotTick = true;
-          requestProposals();
-        }
+        if (!gotTick) { gotTick = true; requestProposals(); }
       }
-
       if (data.proposal && data.proposal.payout != null) {
         const p = data.proposal;
         const ask = p.ask_price || 0;
         const net = (p.payout - ask).toFixed(2);
         const echo = data.echo_req || {};
         const t = echo.contract_type || "";
-        const id = (t === "PUTE" || t === "PUT") ? "lowerProposal" : "higherProposal";
-        document.getElementById(id).textContent =
-          "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net +
-          (echo.barrier ? " · " + echo.barrier : "");
+        const id = t === "PUT" ? "lowerProposal" : "higherProposal";
+        document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
       }
-
       if (data.buy) {
         log("Order " + (data.buy.contract_id || "") + " stake $" + (data.buy.buy_price || ""), "info");
-        if (data.buy.contract_id) {
-          wsSend({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
-        }
+        if (data.buy.contract_id) wsSend({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
       }
-
       const poc = data.proposal_open_contract;
       if (poc && poc.is_sold) {
-        const side = (poc.contract_type === "CALLE" || poc.contract_type === "CALL") ? "HIGHER" : "LOWER";
+        const side = poc.contract_type === "CALL" ? "UP" : "DOWN";
         if (poc.profit > 0) log(side + " win +$" + Number(poc.profit).toFixed(2), "ok");
         else log(side + " loss $" + Number(poc.profit).toFixed(2), "bad");
       }
     };
-
     ws.onclose = function (ev) {
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
       log("WS closed code " + ev.code, "bad");
     };
   }
-
   function onMarketChange() {
     if (!ws || ws.readyState !== 1) return;
     gotTick = false;
@@ -418,28 +358,30 @@
     document.getElementById("lowerProposal").textContent = "Waiting for tick…";
     wsSend({ ticks: document.getElementById("symbol").value, subscribe: 1 });
   }
-
   function requestProposals() {
     if (!authorized || !ws || ws.readyState !== 1 || !gotTick) return;
+    const hl = isHL();
+    document.getElementById("hiTitle").textContent = hl ? "Higher (CALL)" : "Rise (CALL)";
+    document.getElementById("loTitle").textContent = hl ? "Lower (PUT)" : "Fall (PUT)";
     clearTimeout(propTimer);
     propTimer = setTimeout(function () {
-      const hb = relBarrier(document.getElementById("higherBarrier").value);
-      const lb = relBarrier(document.getElementById("lowerBarrier").value);
       const hs = parseFloat(document.getElementById("higherStake").value);
       const ls = parseFloat(document.getElementById("lowerStake").value);
       const ticks = parseInt(document.getElementById("ticks").value, 10);
       if (ticks < 5 || ticks > 10) return;
-      if (hb && hs >= 0.35) {
-        log("Quote CALLE barrier " + hb, "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams("CALLE", hs, hb)));
+      const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
+      const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
+      if (hl && (!hb || !lb)) { log("Higher/Lower needs barriers like -0.5 and +0.5", "bad"); return; }
+      if (hs >= 0.35) {
+        log(hl ? ("Quote CALL Higher " + hb) : "Quote CALL Rise (no barrier)", "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
       }
-      if (lb && ls >= 0.35) {
-        log("Quote PUTE barrier " + lb, "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams("PUTE", ls, lb)));
+      if (ls >= 0.35) {
+        log(hl ? ("Quote PUT Lower " + lb) : "Quote PUT Fall (no barrier)", "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("PUT", ls, lb)));
       }
     }, 250);
   }
-
   function executeHedge() {
     if (!authorized) return;
     const hiQ = document.getElementById("higherProposal").textContent;
@@ -448,28 +390,23 @@
       alert("Wait until both boxes show Payout.");
       return;
     }
-    const hb = relBarrier(document.getElementById("higherBarrier").value);
-    const lb = relBarrier(document.getElementById("lowerBarrier").value);
+    const hl = isHL();
     const hs = parseFloat(document.getElementById("higherStake").value);
     const ls = parseFloat(document.getElementById("lowerStake").value);
-    log("Sending CALLE + PUTE on " + document.getElementById("symbol").value);
-    wsSend({ buy: "1", price: hs, parameters: contractParams("CALLE", hs, hb) });
-    wsSend({ buy: "1", price: ls, parameters: contractParams("PUTE", ls, lb) });
+    const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
+    const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
+    log("Sending both legs (" + (hl ? "Higher/Lower" : "Rise/Fall") + ")");
+    wsSend({ buy: "1", price: hs, parameters: contractParams("CALL", hs, hb) });
+    wsSend({ buy: "1", price: ls, parameters: contractParams("PUT", ls, lb) });
   }
-
   async function startTradingSession(token) {
     accessToken = token;
     showDesk();
-    try { await loadAccountsAndConnect(); }
-    catch (e) { log(e.message, "bad"); }
+    try { await loadAccountsAndConnect(); } catch (e) { log(e.message, "bad"); }
   }
-
   async function boot() {
     const q = new URLSearchParams(location.search);
-    if (q.get("error")) {
-      document.getElementById("bootMsg").textContent = "OAuth error: " + q.get("error");
-      return;
-    }
+    if (q.get("error")) { document.getElementById("bootMsg").textContent = "OAuth error: " + q.get("error"); return; }
     if (q.get("code")) {
       document.getElementById("bootMsg").textContent = "Exchanging token…";
       try {
@@ -486,7 +423,6 @@
     const saved = sessionStorage.getItem("ld_access");
     if (saved) await startTradingSession(saved);
   }
-
   boot();
 </script>
 </body>
