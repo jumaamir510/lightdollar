@@ -43,6 +43,7 @@
     .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
     .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 40px 20px; line-height: 1.6; }
+    .bar-wrap { display: none; }
   </style>
 </head>
 <body>
@@ -72,7 +73,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo. Rise/Fall = CALL/PUT, no barrier, ticks. Higher/Lower = contract_type HIGHER/LOWER + relative barrier (5–10 ticks). Hedging both sides is not a locked profit. Wait for Payout, then Launch once.</div>
+    <div class="warn" id="modeWarn">Demo. Wait for Payout in both boxes, then Launch once. Hedging both sides is not a locked profit.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -94,12 +95,13 @@
         <div>
           <label>Contract</label>
           <select id="mode" onchange="onModeChange()">
-            <option value="hl" selected>Higher / Lower (HIGHER + LOWER)</option>
-            <option value="rf">Rise / Fall (CALL + PUT, no barrier)</option>
+            <option value="hl" selected>Higher / Lower</option>
+            <option value="rf">Rise / Fall</option>
+            <option value="od">Only Ups / Only Downs</option>
           </select>
         </div>
         <div>
-          <label>Duration (ticks 5–10)</label>
+          <label id="durLabel">Duration (ticks 5–10)</label>
           <input id="ticks" type="number" min="5" max="10" value="5" oninput="requestProposals()" />
         </div>
       </div>
@@ -107,16 +109,20 @@
     <div class="grid">
       <div class="card hi">
         <h3 style="margin:0;color:var(--up)" id="hiTitle">Higher</h3>
-        <label>Relative barrier</label>
-        <input id="higherBarrier" value="-0.035" oninput="requestProposals()" />
+        <div class="bar-wrap" id="hiBarWrap">
+          <label>Relative barrier</label>
+          <input id="higherBarrier" value="-0.035" oninput="requestProposals()" />
+        </div>
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="higherProposal">Waiting for tick…</div>
       </div>
       <div class="card lo">
         <h3 style="margin:0;color:var(--down)" id="loTitle">Lower</h3>
-        <label>Relative barrier</label>
-        <input id="lowerBarrier" value="+0.035" oninput="requestProposals()" />
+        <div class="bar-wrap" id="loBarWrap">
+          <label>Relative barrier</label>
+          <input id="lowerBarrier" value="+0.035" oninput="requestProposals()" />
+        </div>
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="lowerProposal">Waiting for tick…</div>
@@ -149,6 +155,16 @@
   let propTimer = null;
   let opening = false;
   let lastOtpAt = 0;
+
+  function mode() { return document.getElementById("mode").value; }
+  function isHL() { return mode() === "hl"; }
+  function isOD() { return mode() === "od"; }
+
+  function sides() {
+    if (isHL()) return { up: "HIGHER", down: "LOWER" };
+    if (isOD()) return { up: "RUNHIGH", down: "RUNLOW" };
+    return { up: "CALL", down: "PUT" };
+  }
 
   function authHeaders() {
     return { "Authorization": "Bearer " + accessToken, "Accept": "application/json", "Content-Type": "application/json" };
@@ -247,7 +263,6 @@
     if (!/^[+-]\d+(\.\d+)?$/.test(s)) return null;
     return s;
   }
-  function isHL() { return document.getElementById("mode").value === "hl"; }
   function contractParams(side, amount, barrierRel) {
     const p = {
       amount: amount,
@@ -258,7 +273,7 @@
       duration_unit: "t",
       underlying_symbol: document.getElementById("symbol").value
     };
-    if (barrierRel) p.barrier = barrierRel;
+    if (isHL() && barrierRel) p.barrier = barrierRel;
     return p;
   }
   function wsSend(obj) {
@@ -266,10 +281,40 @@
     obj.req_id = reqSeq++;
     ws.send(JSON.stringify(obj));
   }
+  function isDownType(t) {
+    return t === "LOWER" || t === "PUT" || t === "RUNLOW";
+  }
+  function isUpType(t) {
+    return t === "HIGHER" || t === "CALL" || t === "RUNHIGH";
+  }
   function onModeChange() {
-    const hl = isHL();
-    document.getElementById("hiTitle").textContent = hl ? "Higher" : "Rise (CALL)";
-    document.getElementById("loTitle").textContent = hl ? "Lower" : "Fall (PUT)";
+    const ticks = document.getElementById("ticks");
+    const warn = document.getElementById("modeWarn");
+    document.getElementById("hiBarWrap").style.display = isHL() ? "block" : "none";
+    document.getElementById("loBarWrap").style.display = isHL() ? "block" : "none";
+    if (isOD()) {
+      document.getElementById("hiTitle").textContent = "Only Ups";
+      document.getElementById("loTitle").textContent = "Only Downs";
+      document.getElementById("durLabel").textContent = "Run length (ticks 2–5)";
+      ticks.min = 2; ticks.max = 5;
+      if (parseInt(ticks.value, 10) > 5) ticks.value = 5;
+      if (parseInt(ticks.value, 10) < 2) ticks.value = 5;
+      warn.textContent = "Demo. Only Ups (RUNHIGH) / Only Downs (RUNLOW): every tick in the run must go the same way. They cannot both win. Both can lose. Wait for Payout, then Launch once.";
+    } else if (isHL()) {
+      document.getElementById("hiTitle").textContent = "Higher";
+      document.getElementById("loTitle").textContent = "Lower";
+      document.getElementById("durLabel").textContent = "Duration (ticks 5–10)";
+      ticks.min = 5; ticks.max = 10;
+      if (parseInt(ticks.value, 10) < 5) ticks.value = 5;
+      warn.textContent = "Demo. Higher/Lower uses HIGHER/LOWER + relative barrier. Hedging both sides is not a locked profit. Wait for Payout, then Launch once.";
+    } else {
+      document.getElementById("hiTitle").textContent = "Rise (CALL)";
+      document.getElementById("loTitle").textContent = "Fall (PUT)";
+      document.getElementById("durLabel").textContent = "Duration (ticks 5–10)";
+      ticks.min = 5; ticks.max = 10;
+      if (parseInt(ticks.value, 10) < 5) ticks.value = 5;
+      warn.textContent = "Demo. Rise/Fall = CALL/PUT, no barrier. Hedging both sides is not a locked profit (payout gap). Wait for Payout, then Launch once.";
+    }
     requestProposals();
   }
   async function loadAccountsAndConnect() {
@@ -345,7 +390,7 @@
         const net = (p.payout - ask).toFixed(2);
         const echo = data.echo_req || {};
         const t = echo.contract_type || "";
-        const id = (t === "LOWER" || t === "PUT") ? "lowerProposal" : "higherProposal";
+        const id = isDownType(t) ? "lowerProposal" : "higherProposal";
         document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
       }
       if (data.buy) {
@@ -355,7 +400,7 @@
       const poc = data.proposal_open_contract;
       if (poc && poc.is_sold) {
         const t = poc.contract_type || "";
-        const side = (t === "HIGHER" || t === "CALL") ? "UP" : "DOWN";
+        const side = isUpType(t) ? "UP" : "DOWN";
         if (poc.profit > 0) log(side + " win +$" + Number(poc.profit).toFixed(2), "ok");
         else log(side + " loss $" + Number(poc.profit).toFixed(2), "bad");
       }
@@ -381,23 +426,25 @@
   }
   function requestProposals() {
     if (!authorized || !ws || ws.readyState !== 1 || !gotTick) return;
-    const hl = isHL();
     clearTimeout(propTimer);
     propTimer = setTimeout(function () {
+      const s = sides();
       const hs = parseFloat(document.getElementById("higherStake").value);
       const ls = parseFloat(document.getElementById("lowerStake").value);
-      const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
-      const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-      if (hl && (!hb || !lb)) return;
+      const ticks = parseInt(document.getElementById("ticks").value, 10);
+      const tmin = parseInt(document.getElementById("ticks").min, 10);
+      const tmax = parseInt(document.getElementById("ticks").max, 10);
+      if (ticks < tmin || ticks > tmax) return;
+      const hb = isHL() ? relBarrier(document.getElementById("higherBarrier").value) : null;
+      const lb = isHL() ? relBarrier(document.getElementById("lowerBarrier").value) : null;
+      if (isHL() && (!hb || !lb)) return;
       if (hs >= 0.35) {
-        const side = hl ? "HIGHER" : "CALL";
-        log("Quote " + side + (hl ? (" " + hb) : " Rise"), "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams(side, hs, hb)));
+        log("Quote " + s.up + (isHL() ? (" " + hb) : ""), "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams(s.up, hs, hb)));
       }
       if (ls >= 0.35) {
-        const side = hl ? "LOWER" : "PUT";
-        log("Quote " + side + (hl ? (" " + lb) : " Fall"), "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams(side, ls, lb)));
+        log("Quote " + s.down + (isHL() ? (" " + lb) : ""), "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams(s.down, ls, lb)));
       }
     }, 250);
   }
@@ -409,14 +456,14 @@
       alert("Wait until both boxes show Payout.");
       return;
     }
-    const hl = isHL();
+    const s = sides();
     const hs = parseFloat(document.getElementById("higherStake").value);
     const ls = parseFloat(document.getElementById("lowerStake").value);
-    const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
-    const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-    log("Sending " + (hl ? "HIGHER+LOWER" : "CALL+PUT") + " ticks");
-    wsSend({ buy: "1", price: hs, parameters: contractParams(hl ? "HIGHER" : "CALL", hs, hb) });
-    wsSend({ buy: "1", price: ls, parameters: contractParams(hl ? "LOWER" : "PUT", ls, lb) });
+    const hb = isHL() ? relBarrier(document.getElementById("higherBarrier").value) : null;
+    const lb = isHL() ? relBarrier(document.getElementById("lowerBarrier").value) : null;
+    log("Sending " + s.up + "+" + s.down);
+    wsSend({ buy: "1", price: hs, parameters: contractParams(s.up, hs, hb) });
+    wsSend({ buy: "1", price: ls, parameters: contractParams(s.down, ls, lb) });
   }
   async function startTradingSession(token) {
     accessToken = token;
