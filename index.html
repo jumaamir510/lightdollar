@@ -90,6 +90,12 @@
             <option value="1HZ75V">Volatility 75 (1s)</option>
             <option value="R_100">Volatility 100</option>
             <option value="1HZ100V">Volatility 100 (1s)</option>
+            <option value="stpRNG">Step Index</option>
+            <option value="JD10">Jump 10</option>
+            <option value="JD25">Jump 25</option>
+            <option value="JD50">Jump 50</option>
+            <option value="JD75">Jump 75</option>
+            <option value="JD100">Jump 100</option>
           </select>
         </div>
         <div>
@@ -159,6 +165,7 @@
   function mode() { return document.getElementById("mode").value; }
   function isHL() { return mode() === "hl"; }
   function isOD() { return mode() === "od"; }
+  function isRF() { return mode() === "rf"; }
 
   function sides() {
     if (isHL()) return { up: "HIGHER", down: "LOWER" };
@@ -287,8 +294,14 @@
   function isUpType(t) {
     return t === "HIGHER" || t === "CALL" || t === "RUNHIGH";
   }
-  function onModeChange() {
+  function clampTicks(min, max, fallback) {
     const ticks = document.getElementById("ticks");
+    ticks.min = min;
+    ticks.max = max;
+    var v = parseInt(ticks.value, 10);
+    if (isNaN(v) || v < min || v > max) ticks.value = fallback;
+  }
+  function onModeChange() {
     const warn = document.getElementById("modeWarn");
     document.getElementById("hiBarWrap").style.display = isHL() ? "block" : "none";
     document.getElementById("loBarWrap").style.display = isHL() ? "block" : "none";
@@ -296,24 +309,20 @@
       document.getElementById("hiTitle").textContent = "Only Ups";
       document.getElementById("loTitle").textContent = "Only Downs";
       document.getElementById("durLabel").textContent = "Run length (ticks 2–5)";
-      ticks.min = 2; ticks.max = 5;
-      if (parseInt(ticks.value, 10) > 5) ticks.value = 5;
-      if (parseInt(ticks.value, 10) < 2) ticks.value = 5;
+      clampTicks(2, 5, 5);
       warn.textContent = "Demo. Only Ups (RUNHIGH) / Only Downs (RUNLOW): every tick in the run must go the same way. They cannot both win. Both can lose. Wait for Payout, then Launch once.";
     } else if (isHL()) {
       document.getElementById("hiTitle").textContent = "Higher";
       document.getElementById("loTitle").textContent = "Lower";
       document.getElementById("durLabel").textContent = "Duration (ticks 5–10)";
-      ticks.min = 5; ticks.max = 10;
-      if (parseInt(ticks.value, 10) < 5) ticks.value = 5;
+      clampTicks(5, 10, 5);
       warn.textContent = "Demo. Higher/Lower uses HIGHER/LOWER + relative barrier. Hedging both sides is not a locked profit. Wait for Payout, then Launch once.";
     } else {
       document.getElementById("hiTitle").textContent = "Rise (CALL)";
       document.getElementById("loTitle").textContent = "Fall (PUT)";
-      document.getElementById("durLabel").textContent = "Duration (ticks 5–10)";
-      ticks.min = 5; ticks.max = 10;
-      if (parseInt(ticks.value, 10) < 5) ticks.value = 5;
-      warn.textContent = "Demo. Rise/Fall = CALL/PUT, no barrier. Hedging both sides is not a locked profit (payout gap). Wait for Payout, then Launch once.";
+      document.getElementById("durLabel").textContent = "Duration (ticks 1–6)";
+      clampTicks(1, 6, 5);
+      warn.textContent = "Demo. Rise/Fall = CALL/PUT, no barrier, ticks 1–6. Hedging both sides is not a locked profit (payout gap). Wait for Payout, then Launch once.";
     }
     requestProposals();
   }
@@ -439,11 +448,11 @@
       const lb = isHL() ? relBarrier(document.getElementById("lowerBarrier").value) : null;
       if (isHL() && (!hb || !lb)) return;
       if (hs >= 0.35) {
-        log("Quote " + s.up + (isHL() ? (" " + hb) : ""), "info");
+        log("Quote " + s.up + (isHL() ? (" " + hb) : " " + ticks + "t"), "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams(s.up, hs, hb)));
       }
       if (ls >= 0.35) {
-        log("Quote " + s.down + (isHL() ? (" " + lb) : ""), "info");
+        log("Quote " + s.down + (isHL() ? (" " + lb) : " " + ticks + "t"), "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams(s.down, ls, lb)));
       }
     }, 250);
