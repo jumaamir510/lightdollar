@@ -74,7 +74,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo first. Barrier offset is added to the live price (absolute barrier). Wait for both Payout lines, then Launch Hedge once. Stake 0.35.</div>
+    <div class="warn">Demo. Higher/Lower uses CALLE/PUTE with a relative barrier (must start with + or −). Wait for Payout in both boxes, then Launch Hedge once. Stake 0.35.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -106,16 +106,16 @@
     </div>
     <div class="grid">
       <div class="card hi">
-        <h3 style="margin:0;color:var(--up)">Higher</h3>
-        <label>Offset from spot (e.g. -0.5)</label>
+        <h3 style="margin:0;color:var(--up)">Higher (CALLE)</h3>
+        <label>Relative barrier</label>
         <input id="higherBarrier" value="-0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="higherProposal">Waiting for tick…</div>
       </div>
       <div class="card lo">
-        <h3 style="margin:0;color:var(--down)">Lower</h3>
-        <label>Offset from spot (e.g. +0.5)</label>
+        <h3 style="margin:0;color:var(--down)">Lower (PUTE)</h3>
+        <label>Relative barrier</label>
         <input id="lowerBarrier" value="+0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
@@ -147,7 +147,7 @@
   let accessToken = "";
   let accountList = [];
   let reqSeq = 1;
-  let lastSpot = null;
+  let gotTick = false;
   let propTimer = null;
 
   function authHeaders() {
@@ -266,18 +266,15 @@
     }
   }
 
-  function absBarrier(offsetStr) {
-    if (lastSpot == null) return null;
-    const off = parseFloat(String(offsetStr).replace(/^\+/, ""));
-    if (isNaN(off)) return null;
-    const price = lastSpot + off;
-    const dec = (String(lastSpot).split(".")[1] || "00").length;
-    const n = Math.min(Math.max(dec, 2), 4);
-    return price.toFixed(n);
+  function relBarrier(str) {
+    var s = String(str || "").trim();
+    if (!s) return null;
+    if (s.charAt(0) !== "+" && s.charAt(0) !== "-") s = "+" + s;
+    if (!/^[+-]\d+(\.\d+)?$/.test(s)) return null;
+    return s;
   }
 
-  function contractParams(side, amount, offsetStr) {
-    const barrier = absBarrier(offsetStr);
+  function contractParams(side, amount, barrierRel) {
     return {
       amount: amount,
       basis: "stake",
@@ -286,7 +283,7 @@
       duration: parseInt(document.getElementById("ticks").value, 10),
       duration_unit: "t",
       underlying_symbol: document.getElementById("symbol").value,
-      barrier: barrier
+      barrier: barrierRel
     };
   }
 
@@ -346,7 +343,7 @@
   function openReturnedSocket(wsUrl) {
     if (ws) try { ws.close(); } catch (e) {}
     authorized = false;
-    lastSpot = null;
+    gotTick = false;
     document.getElementById("hedgeBtn").disabled = true;
     document.getElementById("statusText").textContent = "Opening trading socket…";
 
@@ -372,11 +369,11 @@
       }
 
       if (data.tick && data.tick.quote != null) {
-        const q = Number(data.tick.quote);
-        const first = lastSpot == null;
-        lastSpot = q;
         document.getElementById("livePrice").textContent = data.tick.quote;
-        if (first) requestProposals();
+        if (!gotTick) {
+          gotTick = true;
+          requestProposals();
+        }
       }
 
       if (data.proposal && data.proposal.payout != null) {
@@ -384,10 +381,11 @@
         const ask = p.ask_price || 0;
         const net = (p.payout - ask).toFixed(2);
         const echo = data.echo_req || {};
-        const id = echo.contract_type === "PUT" ? "lowerProposal" : "higherProposal";
-        const bar = echo.barrier != null ? echo.barrier : p.barrier;
+        const t = echo.contract_type || "";
+        const id = (t === "PUTE" || t === "PUT") ? "lowerProposal" : "higherProposal";
         document.getElementById(id).textContent =
-          "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net + (bar != null ? " · bar " + bar : "");
+          "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net +
+          (echo.barrier ? " · " + echo.barrier : "");
       }
 
       if (data.buy) {
@@ -399,7 +397,7 @@
 
       const poc = data.proposal_open_contract;
       if (poc && poc.is_sold) {
-        const side = poc.contract_type === "CALL" ? "HIGHER" : "LOWER";
+        const side = (poc.contract_type === "CALLE" || poc.contract_type === "CALL") ? "HIGHER" : "LOWER";
         if (poc.profit > 0) log(side + " win +$" + Number(poc.profit).toFixed(2), "ok");
         else log(side + " loss $" + Number(poc.profit).toFixed(2), "bad");
       }
@@ -414,7 +412,7 @@
 
   function onMarketChange() {
     if (!ws || ws.readyState !== 1) return;
-    lastSpot = null;
+    gotTick = false;
     document.getElementById("livePrice").textContent = "…";
     document.getElementById("higherProposal").textContent = "Waiting for tick…";
     document.getElementById("lowerProposal").textContent = "Waiting for tick…";
@@ -422,44 +420,41 @@
   }
 
   function requestProposals() {
-    if (!authorized || !ws || ws.readyState !== 1) return;
-    if (lastSpot == null) return;
+    if (!authorized || !ws || ws.readyState !== 1 || !gotTick) return;
     clearTimeout(propTimer);
     propTimer = setTimeout(function () {
-      const hb = document.getElementById("higherBarrier").value.trim();
-      const lb = document.getElementById("lowerBarrier").value.trim();
+      const hb = relBarrier(document.getElementById("higherBarrier").value);
+      const lb = relBarrier(document.getElementById("lowerBarrier").value);
       const hs = parseFloat(document.getElementById("higherStake").value);
       const ls = parseFloat(document.getElementById("lowerStake").value);
       const ticks = parseInt(document.getElementById("ticks").value, 10);
       if (ticks < 5 || ticks > 10) return;
-      const absH = absBarrier(hb);
-      const absL = absBarrier(lb);
-      if (absH && hs >= 0.35) {
-        log("Quote CALL abs barrier " + absH + " (spot " + lastSpot + ")", "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
+      if (hb && hs >= 0.35) {
+        log("Quote CALLE barrier " + hb, "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("CALLE", hs, hb)));
       }
-      if (absL && ls >= 0.35) {
-        log("Quote PUT abs barrier " + absL + " (spot " + lastSpot + ")", "info");
-        wsSend(Object.assign({ proposal: 1 }, contractParams("PUT", ls, lb)));
+      if (lb && ls >= 0.35) {
+        log("Quote PUTE barrier " + lb, "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("PUTE", ls, lb)));
       }
     }, 250);
   }
 
   function executeHedge() {
-    if (!authorized || lastSpot == null) return;
+    if (!authorized) return;
     const hiQ = document.getElementById("higherProposal").textContent;
     const loQ = document.getElementById("lowerProposal").textContent;
     if (hiQ.indexOf("Payout") < 0 || loQ.indexOf("Payout") < 0) {
       alert("Wait until both boxes show Payout.");
       return;
     }
-    const hb = document.getElementById("higherBarrier").value.trim();
-    const lb = document.getElementById("lowerBarrier").value.trim();
+    const hb = relBarrier(document.getElementById("higherBarrier").value);
+    const lb = relBarrier(document.getElementById("lowerBarrier").value);
     const hs = parseFloat(document.getElementById("higherStake").value);
     const ls = parseFloat(document.getElementById("lowerStake").value);
-    log("Sending both legs on " + document.getElementById("symbol").value);
-    wsSend({ buy: "1", price: hs, parameters: contractParams("CALL", hs, hb) });
-    wsSend({ buy: "1", price: ls, parameters: contractParams("PUT", ls, lb) });
+    log("Sending CALLE + PUTE on " + document.getElementById("symbol").value);
+    wsSend({ buy: "1", price: hs, parameters: contractParams("CALLE", hs, hb) });
+    wsSend({ buy: "1", price: ls, parameters: contractParams("PUTE", ls, lb) });
   }
 
   async function startTradingSession(token) {
