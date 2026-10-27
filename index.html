@@ -74,7 +74,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Hedging both sides is not a locked profit. You can lose one or both stakes. Use demo first. Stake 0.35. OAuth app needs the trade scope.</div>
+    <div class="warn">Hedging both sides is not a locked profit. You can lose one or both stakes. Use demo first. Stake 0.35.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -195,8 +195,7 @@
       + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
       + "&code_challenge=" + encodeURIComponent(challenge)
       + "&code_challenge_method=S256"
-      + "&state=" + encodeURIComponent(state)
-      + "&scope=" + encodeURIComponent("read trade trading");
+      + "&state=" + encodeURIComponent(state);
   }
 
   async function exchangeCode(code, state) {
