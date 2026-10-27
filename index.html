@@ -74,13 +74,13 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo only until quotes show. Barrier offset is auto-set per index. Do not use ±0.50 on V10 — it is usually invalid. Wait for payouts, then Launch Hedge once.</div>
+    <div class="warn">Demo first. Barrier offset is added to the live price (absolute barrier). Wait for both Payout lines, then Launch Hedge once. Stake 0.35.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
         <div>
           <label>Index</label>
-          <select id="symbol" onchange="onSymbolChange()">
+          <select id="symbol" onchange="onMarketChange()">
             <option value="R_10" selected>Volatility 10</option>
             <option value="1HZ10V">Volatility 10 (1s)</option>
             <option value="R_25">Volatility 25</option>
@@ -107,19 +107,19 @@
     <div class="grid">
       <div class="card hi">
         <h3 style="margin:0;color:var(--up)">Higher</h3>
-        <label>Barrier offset</label>
-        <input id="higherBarrier" value="-0.08" oninput="requestProposals()" />
+        <label>Offset from spot (e.g. -0.5)</label>
+        <input id="higherBarrier" value="-0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
-        <div class="quote" id="higherProposal">Quotes after connect</div>
+        <div class="quote" id="higherProposal">Waiting for tick…</div>
       </div>
       <div class="card lo">
         <h3 style="margin:0;color:var(--down)">Lower</h3>
-        <label>Barrier offset</label>
-        <input id="lowerBarrier" value="+0.08" oninput="requestProposals()" />
+        <label>Offset from spot (e.g. +0.5)</label>
+        <input id="lowerBarrier" value="+0.5" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
-        <div class="quote" id="lowerProposal">Quotes after connect</div>
+        <div class="quote" id="lowerProposal">Waiting for tick…</div>
       </div>
     </div>
     <button class="btn btn-up btn-wide" id="hedgeBtn" type="button" onclick="executeHedge()" disabled>LAUNCH HEDGE</button>
@@ -143,21 +143,12 @@
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
-  const BARRIER_MAG = {
-    R_10: 0.08, "1HZ10V": 0.08,
-    R_25: 0.18, "1HZ25V": 0.18,
-    R_50: 0.35, "1HZ50V": 0.35,
-    R_75: 80, "1HZ75V": 80,
-    R_100: 0.8, "1HZ100V": 0.8,
-    JD10: 0.4, JD25: 1, JD50: 2, JD75: 8, JD100: 12
-  };
-  const BARRIER_FALLBACK = [0.035, 0.054, 0.072, 0.08, 0.1, 0.12, 0.18, 0.25, 0.35, 0.5, 1, 5, 20, 50, 80, 120];
-
   let ws, authorized = false, currency = "USD";
   let accessToken = "";
   let accountList = [];
   let reqSeq = 1;
-  let retryingBarrier = false;
+  let lastSpot = null;
+  let propTimer = null;
 
   function authHeaders() {
     return {
@@ -178,21 +169,6 @@
     d.className = cls || "info";
     d.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
     box.prepend(d);
-  }
-
-  function fmtOff(n) {
-    const x = Math.abs(Number(n));
-    const s = x >= 1 ? x.toFixed(2).replace(/\.?0+$/, "") : String(x);
-    return s;
-  }
-  function signed(sign, mag) {
-    return (sign === "-" ? "-" : "+") + fmtOff(mag);
-  }
-
-  function applyDefaultBarriers() {
-    const mag = BARRIER_MAG[document.getElementById("symbol").value] || 0.1;
-    document.getElementById("higherBarrier").value = signed("-", mag);
-    document.getElementById("lowerBarrier").value = signed("+", mag);
   }
 
   function b64url(bytes) {
@@ -290,7 +266,18 @@
     }
   }
 
-  function contractParams(side, amount, barrier) {
+  function absBarrier(offsetStr) {
+    if (lastSpot == null) return null;
+    const off = parseFloat(String(offsetStr).replace(/^\+/, ""));
+    if (isNaN(off)) return null;
+    const price = lastSpot + off;
+    const dec = (String(lastSpot).split(".")[1] || "00").length;
+    const n = Math.min(Math.max(dec, 2), 4);
+    return price.toFixed(n);
+  }
+
+  function contractParams(side, amount, offsetStr) {
+    const barrier = absBarrier(offsetStr);
     return {
       amount: amount,
       basis: "stake",
@@ -356,28 +343,10 @@
     connectSelectedAccount().catch(function (e) { log(e.message, "bad"); });
   }
 
-  function tryNextBarrier() {
-    if (retryingBarrier) return;
-    retryingBarrier = true;
-    const cur = Math.abs(parseFloat(document.getElementById("higherBarrier").value) || 0);
-    let next = BARRIER_FALLBACK.find(function (n) { return n > cur + 0.0001; });
-    if (!next) {
-      log("No more barrier sizes to try. Set offset like DTrader for this index.", "bad");
-      retryingBarrier = false;
-      return;
-    }
-    document.getElementById("higherBarrier").value = signed("-", next);
-    document.getElementById("lowerBarrier").value = signed("+", next);
-    log("Invalid barrier — retrying offset ±" + fmtOff(next), "info");
-    setTimeout(function () {
-      retryingBarrier = false;
-      requestProposals();
-    }, 400);
-  }
-
   function openReturnedSocket(wsUrl) {
     if (ws) try { ws.close(); } catch (e) {}
     authorized = false;
+    lastSpot = null;
     document.getElementById("hedgeBtn").disabled = true;
     document.getElementById("statusText").textContent = "Opening trading socket…";
 
@@ -389,7 +358,6 @@
       log("Socket open (OTP)", "ok");
       const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
       if (accountList[i]) applyAccount(accountList[i]);
-      applyDefaultBarriers();
       onMarketChange();
     };
 
@@ -399,24 +367,27 @@
 
       if (data.error) {
         const e = data.error;
-        const msg = (e.message || e.code || "error") + (e.details ? " " + redact(e.details) : "");
-        log(msg, "bad");
-        if (/invalid barrier/i.test(String(e.message || ""))) tryNextBarrier();
+        log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
         return;
       }
 
       if (data.tick && data.tick.quote != null) {
+        const q = Number(data.tick.quote);
+        const first = lastSpot == null;
+        lastSpot = q;
         document.getElementById("livePrice").textContent = data.tick.quote;
+        if (first) requestProposals();
       }
 
       if (data.proposal && data.proposal.payout != null) {
-        retryingBarrier = false;
         const p = data.proposal;
         const ask = p.ask_price || 0;
         const net = (p.payout - ask).toFixed(2);
         const echo = data.echo_req || {};
         const id = echo.contract_type === "PUT" ? "lowerProposal" : "higherProposal";
-        document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
+        const bar = echo.barrier != null ? echo.barrier : p.barrier;
+        document.getElementById(id).textContent =
+          "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net + (bar != null ? " · bar " + bar : "");
       }
 
       if (data.buy) {
@@ -441,42 +412,45 @@
     };
   }
 
-  function onSymbolChange() {
-    applyDefaultBarriers();
-    onMarketChange();
-  }
-
   function onMarketChange() {
     if (!ws || ws.readyState !== 1) return;
+    lastSpot = null;
     document.getElementById("livePrice").textContent = "…";
-    document.getElementById("higherProposal").textContent = "Quoting…";
-    document.getElementById("lowerProposal").textContent = "Quoting…";
+    document.getElementById("higherProposal").textContent = "Waiting for tick…";
+    document.getElementById("lowerProposal").textContent = "Waiting for tick…";
     wsSend({ ticks: document.getElementById("symbol").value, subscribe: 1 });
-    requestProposals();
   }
 
   function requestProposals() {
     if (!authorized || !ws || ws.readyState !== 1) return;
-    const hb = document.getElementById("higherBarrier").value.trim();
-    const lb = document.getElementById("lowerBarrier").value.trim();
-    const hs = parseFloat(document.getElementById("higherStake").value);
-    const ls = parseFloat(document.getElementById("lowerStake").value);
-    const ticks = parseInt(document.getElementById("ticks").value, 10);
-    if (ticks < 5 || ticks > 10) return;
-    if (/^[+-]\d+(\.\d+)?$/.test(hb) && hs >= 0.35) {
-      wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
-    }
-    if (/^[+-]\d+(\.\d+)?$/.test(lb) && ls >= 0.35) {
-      wsSend(Object.assign({ proposal: 1 }, contractParams("PUT", ls, lb)));
-    }
+    if (lastSpot == null) return;
+    clearTimeout(propTimer);
+    propTimer = setTimeout(function () {
+      const hb = document.getElementById("higherBarrier").value.trim();
+      const lb = document.getElementById("lowerBarrier").value.trim();
+      const hs = parseFloat(document.getElementById("higherStake").value);
+      const ls = parseFloat(document.getElementById("lowerStake").value);
+      const ticks = parseInt(document.getElementById("ticks").value, 10);
+      if (ticks < 5 || ticks > 10) return;
+      const absH = absBarrier(hb);
+      const absL = absBarrier(lb);
+      if (absH && hs >= 0.35) {
+        log("Quote CALL abs barrier " + absH + " (spot " + lastSpot + ")", "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
+      }
+      if (absL && ls >= 0.35) {
+        log("Quote PUT abs barrier " + absL + " (spot " + lastSpot + ")", "info");
+        wsSend(Object.assign({ proposal: 1 }, contractParams("PUT", ls, lb)));
+      }
+    }, 250);
   }
 
   function executeHedge() {
-    if (!authorized) return;
+    if (!authorized || lastSpot == null) return;
     const hiQ = document.getElementById("higherProposal").textContent;
     const loQ = document.getElementById("lowerProposal").textContent;
     if (hiQ.indexOf("Payout") < 0 || loQ.indexOf("Payout") < 0) {
-      alert("Wait until both quote boxes show Payout. Barrier is still invalid.");
+      alert("Wait until both boxes show Payout.");
       return;
     }
     const hb = document.getElementById("higherBarrier").value.trim();
