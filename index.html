@@ -72,7 +72,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo. Rise/Fall on ticks works. Higher/Lower is a different contract (CALL/PUT + relative barrier, usually seconds — not ticks). Hedging both Rise and Fall is not a locked profit (+0.27 vs −0.35 is the payout gap). Wait for Payout, then Launch once.</div>
+    <div class="warn">Demo. Rise/Fall on ticks works. Higher/Lower uses seconds + relative barrier (not ticks). Hedging both sides is not a locked profit. Wait for Payout, then Launch once.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -109,7 +109,6 @@
             <option value="30">30 seconds</option>
             <option value="60" selected>60 seconds</option>
             <option value="120">120 seconds</option>
-            <option value="300">5 minutes (300s)</option>
           </select>
         </div>
       </div>
@@ -157,8 +156,8 @@
   let reqSeq = 1;
   let gotTick = false;
   let propTimer = null;
-  let manualClose = false;
-  let reconnecting = false;
+  let opening = false;
+  let lastOtpAt = 0;
 
   function authHeaders() {
     return { "Authorization": "Bearer " + accessToken, "Accept": "application/json", "Content-Type": "application/json" };
@@ -225,7 +224,6 @@
     document.getElementById("btnOut").style.display = "inline-block";
   }
   function logout() {
-    manualClose = true;
     sessionStorage.removeItem("ld_access");
     sessionStorage.removeItem("ld_verifier");
     sessionStorage.removeItem("ld_state");
@@ -278,38 +276,30 @@
     obj.req_id = reqSeq++;
     ws.send(JSON.stringify(obj));
   }
+  function askContractsFor() {
+    wsSend({ contracts_for: document.getElementById("symbol").value });
+  }
   function summarizeContracts(cf) {
     const avail = (cf && (cf.available || cf.data || cf.contracts)) || [];
     if (!Array.isArray(avail) || !avail.length) {
-      log("contracts_for: no available[] " + redact(cf), "info");
+      log("contracts_for empty " + redact(cf), "info");
       return;
     }
-    const hl = avail.filter(function (c) {
-      return c.barriers === 1 || c.barrier_category === "euro_non_atm" ||
-        /higher|lower/i.test(String(c.contract_display || c.contract_category || ""));
-    });
-    log("contracts_for: " + avail.length + " entries, one-barrier/HL-like: " + hl.length, "ok");
+    log("contracts_for: " + avail.length + " types", "ok");
     const seen = {};
-    avail.slice(0, 12).forEach(function (c) {
-      const key = [c.contract_type, c.barrier_category, c.barriers, c.expiry_type, c.min_contract_duration].join("|");
+    avail.forEach(function (c) {
+      const key = String(c.contract_type) + "|" + String(c.expiry_type) + "|" + String(c.barriers);
       if (seen[key]) return;
       seen[key] = true;
       log("type " + redact({
         contract_type: c.contract_type,
         display: c.contract_display,
-        category: c.contract_category,
-        barrier_category: c.barrier_category,
         barriers: c.barriers,
         expiry_type: c.expiry_type,
         min: c.min_contract_duration,
         max: c.max_contract_duration
       }), "info");
     });
-    if (!hl.length) log("No Higher/Lower-style contract in contracts_for. This book may only allow Rise/Fall.", "bad");
-  }
-  function askContractsFor() {
-    const symbol = document.getElementById("symbol").value;
-    wsSend({ contracts_for: symbol, currency: currency, product_type: "basic" });
   }
   function onModeChange() {
     const hl = isHL();
@@ -338,31 +328,37 @@
     await connectSelectedAccount();
   }
   async function connectSelectedAccount() {
-    const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
-    const acc = accountList[i];
-    const id = acc && acc.account_id;
-    if (!id) { log("No account_id", "bad"); return; }
-    applyAccount(acc);
-    log("POST OTP for " + id + " …");
-    const otpData = await apiJson("/proxy/accounts/" + encodeURIComponent(id) + "/otp", {
-      method: "POST", headers: authHeaders(), body: "{}"
-    });
-    const wsUrl = otpData && otpData.data && otpData.data.url;
-    if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) { log("OTP had no data.url: " + redact(otpData), "bad"); return; }
-    log("OTP ok. Opening trading socket…", "ok");
-    openReturnedSocket(wsUrl);
+    if (opening) return;
+    if (Date.now() - lastOtpAt < 4000) return;
+    opening = true;
+    lastOtpAt = Date.now();
+    try {
+      const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
+      const acc = accountList[i];
+      const id = acc && acc.account_id;
+      if (!id) { log("No account_id", "bad"); return; }
+      applyAccount(acc);
+      log("POST OTP for " + id + " …");
+      const otpData = await apiJson("/proxy/accounts/" + encodeURIComponent(id) + "/otp", {
+        method: "POST", headers: authHeaders(), body: "{}"
+      });
+      const wsUrl = otpData && otpData.data && otpData.data.url;
+      if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) { log("OTP had no data.url: " + redact(otpData), "bad"); return; }
+      log("OTP ok. Opening trading socket…", "ok");
+      openReturnedSocket(wsUrl);
+    } finally {
+      opening = false;
+    }
   }
   function switchAccount() { connectSelectedAccount().catch(function (e) { log(e.message, "bad"); }); }
   function openReturnedSocket(wsUrl) {
-    if (ws) { manualClose = true; try { ws.close(); } catch (e) {} }
-    manualClose = false;
+    if (ws) try { ws.onclose = null; ws.close(); } catch (e) {}
     authorized = false;
     gotTick = false;
     document.getElementById("hedgeBtn").disabled = true;
     ws = new WebSocket(wsUrl);
     ws.onopen = function () {
       authorized = true;
-      reconnecting = false;
       document.getElementById("hedgeBtn").disabled = false;
       log("Socket open (OTP)", "ok");
       const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
@@ -377,10 +373,6 @@
       if (data.error) {
         const e = data.error;
         log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
-        if (data.echo_req && /contracts_for/.test(JSON.stringify(data.echo_req))) {
-          const symbol = document.getElementById("symbol").value;
-          wsSend({ contracts_for: 1, underlying_symbol: symbol, currency: currency });
-        }
         return;
       }
       if (data.contracts_for) summarizeContracts(data.contracts_for);
@@ -411,12 +403,11 @@
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
       log("WS closed code " + ev.code, "bad");
-      if (!manualClose && accessToken && accountList.length && !reconnecting) {
-        reconnecting = true;
-        log("OTP socket expired (~120s). Refreshing…", "info");
+      if (ev.code === 1006 && accessToken && accountList.length) {
+        log("Will refresh OTP in 5s (do not spam)", "info");
         setTimeout(function () {
-          connectSelectedAccount().catch(function (e) { log(e.message, "bad"); reconnecting = false; });
-        }, 800);
+          connectSelectedAccount().catch(function (e) { log(e.message, "bad"); });
+        }, 5000);
       }
     };
   }
@@ -440,7 +431,7 @@
       const ls = parseFloat(document.getElementById("lowerStake").value);
       const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
       const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-      if (hl && (!hb || !lb)) { log("Higher/Lower needs relative barriers like -0.035 and +0.035", "bad"); return; }
+      if (hl && (!hb || !lb)) return;
       if (hs >= 0.35) {
         log(hl ? ("Quote CALL Higher " + hb + " " + document.getElementById("secs").value + "s") : "Quote CALL Rise ticks", "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
