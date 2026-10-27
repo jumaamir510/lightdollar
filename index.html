@@ -72,7 +72,7 @@
         <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
       </div>
     </div>
-    <div class="warn">Demo. Mode Rise/Fall has no barrier (proves quotes). Mode Higher/Lower uses CALL/PUT with a relative barrier like -0.5. Wait for Payout, then Launch Hedge once.</div>
+    <div class="warn">Demo. Rise/Fall uses ticks (working). Higher/Lower is not offered on ticks — this desk uses seconds + relative barrier. Hedging both sides is not a locked profit (you already saw +0.27 vs −0.35). Wait for Payout, then Launch once.</div>
     <div class="card price" id="livePrice">—</div>
     <div class="card">
       <div class="grid">
@@ -93,22 +93,32 @@
         </div>
         <div>
           <label>Contract</label>
-          <select id="mode" onchange="requestProposals()">
-            <option value="rf" selected>Rise / Fall (no barrier)</option>
-            <option value="hl">Higher / Lower (relative barrier)</option>
+          <select id="mode" onchange="onModeChange()">
+            <option value="rf" selected>Rise / Fall (ticks, no barrier)</option>
+            <option value="hl">Higher / Lower (seconds + barrier)</option>
           </select>
         </div>
-        <div>
+        <div id="durTicksWrap">
           <label>Duration (ticks 5–10)</label>
           <input id="ticks" type="number" min="5" max="10" value="5" oninput="requestProposals()" />
+        </div>
+        <div id="durSecsWrap" style="display:none">
+          <label>Duration (seconds)</label>
+          <select id="secs" onchange="requestProposals()">
+            <option value="15" selected>15 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">60 seconds</option>
+            <option value="120">2 minutes (120s)</option>
+          </select>
         </div>
       </div>
     </div>
     <div class="grid">
       <div class="card hi">
         <h3 style="margin:0;color:var(--up)" id="hiTitle">Rise (CALL)</h3>
-        <label>Relative barrier (Higher/Lower only)</label>
-        <input id="higherBarrier" value="-0.5" oninput="requestProposals()" />
+        <label>Relative barrier (Higher/Lower only, must start with + or −)</label>
+        <input id="higherBarrier" value="-0.1" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="higherProposal">Waiting for tick…</div>
@@ -116,7 +126,7 @@
       <div class="card lo">
         <h3 style="margin:0;color:var(--down)" id="loTitle">Fall (PUT)</h3>
         <label>Relative barrier (Higher/Lower only)</label>
-        <input id="lowerBarrier" value="+0.5" oninput="requestProposals()" />
+        <input id="lowerBarrier" value="+0.1" oninput="requestProposals()" />
         <label>Stake</label>
         <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
         <div class="quote" id="lowerProposal">Waiting for tick…</div>
@@ -247,22 +257,31 @@
   }
   function isHL() { return document.getElementById("mode").value === "hl"; }
   function contractParams(side, amount, barrierRel) {
+    const hl = isHL();
     const p = {
       amount: amount,
       basis: "stake",
       contract_type: side,
       currency: currency,
-      duration: parseInt(document.getElementById("ticks").value, 10),
-      duration_unit: "t",
+      duration: hl ? parseInt(document.getElementById("secs").value, 10) : parseInt(document.getElementById("ticks").value, 10),
+      duration_unit: hl ? "s" : "t",
       underlying_symbol: document.getElementById("symbol").value
     };
-    if (barrierRel) p.barrier = barrierRel;
+    if (hl && barrierRel) p.barrier = barrierRel;
     return p;
   }
   function wsSend(obj) {
     if (!ws || ws.readyState !== 1) return;
     obj.req_id = reqSeq++;
     ws.send(JSON.stringify(obj));
+  }
+  function onModeChange() {
+    const hl = isHL();
+    document.getElementById("durTicksWrap").style.display = hl ? "none" : "block";
+    document.getElementById("durSecsWrap").style.display = hl ? "block" : "none";
+    document.getElementById("hiTitle").textContent = hl ? "Higher (CALL)" : "Rise (CALL)";
+    document.getElementById("loTitle").textContent = hl ? "Lower (PUT)" : "Fall (PUT)";
+    requestProposals();
   }
   async function loadAccountsAndConnect() {
     log("GET /proxy/accounts …");
@@ -310,6 +329,7 @@
       log("Socket open (OTP)", "ok");
       const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
       if (accountList[i]) applyAccount(accountList[i]);
+      onModeChange();
       onMarketChange();
     };
     ws.onmessage = function (ev) {
@@ -329,8 +349,7 @@
         const ask = p.ask_price || 0;
         const net = (p.payout - ask).toFixed(2);
         const echo = data.echo_req || {};
-        const t = echo.contract_type || "";
-        const id = t === "PUT" ? "lowerProposal" : "higherProposal";
+        const id = echo.contract_type === "PUT" ? "lowerProposal" : "higherProposal";
         document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
       }
       if (data.buy) {
@@ -367,17 +386,15 @@
     propTimer = setTimeout(function () {
       const hs = parseFloat(document.getElementById("higherStake").value);
       const ls = parseFloat(document.getElementById("lowerStake").value);
-      const ticks = parseInt(document.getElementById("ticks").value, 10);
-      if (ticks < 5 || ticks > 10) return;
       const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
       const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-      if (hl && (!hb || !lb)) { log("Higher/Lower needs barriers like -0.5 and +0.5", "bad"); return; }
+      if (hl && (!hb || !lb)) { log("Higher/Lower needs barriers like -0.1 and +0.1", "bad"); return; }
       if (hs >= 0.35) {
-        log(hl ? ("Quote CALL Higher " + hb) : "Quote CALL Rise (no barrier)", "info");
+        log(hl ? ("Quote CALL Higher " + hb + " " + document.getElementById("secs").value + "s") : "Quote CALL Rise ticks", "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams("CALL", hs, hb)));
       }
       if (ls >= 0.35) {
-        log(hl ? ("Quote PUT Lower " + lb) : "Quote PUT Fall (no barrier)", "info");
+        log(hl ? ("Quote PUT Lower " + lb + " " + document.getElementById("secs").value + "s") : "Quote PUT Fall ticks", "info");
         wsSend(Object.assign({ proposal: 1 }, contractParams("PUT", ls, lb)));
       }
     }, 250);
@@ -395,7 +412,7 @@
     const ls = parseFloat(document.getElementById("lowerStake").value);
     const hb = hl ? relBarrier(document.getElementById("higherBarrier").value) : null;
     const lb = hl ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-    log("Sending both legs (" + (hl ? "Higher/Lower" : "Rise/Fall") + ")");
+    log("Sending both legs (" + (hl ? "Higher/Lower " + document.getElementById("secs").value + "s" : "Rise/Fall ticks") + ")");
     wsSend({ buy: "1", price: hs, parameters: contractParams("CALL", hs, hb) });
     wsSend({ buy: "1", price: ls, parameters: contractParams("PUT", ls, lb) });
   }
