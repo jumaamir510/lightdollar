@@ -109,7 +109,7 @@
       <p>Independent desk. Login with Deriv. Hedge Higher/Lower, Rise/Fall, Only Ups/Downs, High/Low Tick.</p>
       <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
       <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
-      <a class="wa" id="waLink" href="#" target="_blank" rel="noopener">WhatsApp help</a>
+      <a class="wa" href="https://wa.me/254793812338" target="_blank" rel="noopener">WhatsApp help · +254 793 812 338</a>
     </div>
   </section>
   <main class="desk" id="desk">
@@ -139,7 +139,7 @@
           <input id="sl" type="number" min="0" step="0.01" value="5" />
         </div>
       </div>
-      <p class="note">Auto buys a hedge, waits until both legs close, then buys again until target or stop. Not a guaranteed profit. Demo first.</p>
+      <p class="note">Auto buys a hedge, waits until both legs close, then buys again until target or stop. After TP/SL, Reset tally then Start auto or Launch once. Not a guaranteed profit. Demo first.</p>
       <div class="row" style="margin-top:10px">
         <button class="btn btn-up" type="button" id="btnAuto" onclick="startAuto()">Start auto</button>
         <button class="btn btn-stop" type="button" id="btnStop" onclick="stopAuto('Stopped')" disabled>Stop auto</button>
@@ -226,8 +226,6 @@
   const REDIRECT_URI = location.origin;
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
-  /* Country code + number, no + or spaces. Example Kenya: 2547XXXXXXXX */
-  const WHATSAPP_E164 = "254XXXXXXXXX";
 
   let ws, authorized = false, currency = "USD";
   let accessToken = "";
@@ -241,19 +239,6 @@
   let autoOn = false;
   let pendingLegs = 0;
   let nextRoundTimer = null;
-
-  (function initWa() {
-    const a = document.getElementById("waLink");
-    const n = String(WHATSAPP_E164 || "").replace(/\D/g, "");
-    if (n.length < 8 || n.indexOf("X") >= 0) {
-      a.href = "#";
-      a.textContent = "Set WHATSAPP_E164 in index.html";
-      a.onclick = function (e) { e.preventDefault(); alert("In index.html set WHATSAPP_E164 to your number with country code, no +."); };
-    } else {
-      a.href = "https://wa.me/" + n;
-      a.textContent = "WhatsApp help";
-    }
-  })();
 
   function mode() { return document.getElementById("mode").value; }
   function isHL() { return mode() === "hl"; }
@@ -405,20 +390,24 @@
   }
   function resetTally() {
     sessionWin = 0; sessionLoss = 0; sessionNet = 0;
+    pendingLegs = 0;
+    if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
     updateTally();
-    log("Tally reset", "info");
+    document.getElementById("btnAuto").disabled = false;
+    document.getElementById("btnStop").disabled = !autoOn;
+    log("Tally reset. You can Launch once or Start auto again.", "info");
   }
   function checkStops() {
     const tp = parseFloat(document.getElementById("tp").value) || 0;
     const sl = parseFloat(document.getElementById("sl").value) || 0;
     if (tp > 0 && sessionNet >= tp) {
       stopAuto("Target profit hit: $" + sessionNet.toFixed(2));
-      alert("Target profit hit: $" + sessionNet.toFixed(2));
+      alert("Target profit hit: $" + sessionNet.toFixed(2) + "\nReset tally, then Start auto or Launch once.");
       return true;
     }
     if (sl > 0 && sessionNet <= -sl) {
       stopAuto("Stop loss reached: $" + sessionNet.toFixed(2));
-      alert("Stop loss reached: $" + sessionNet.toFixed(2));
+      alert("Stop loss reached: $" + sessionNet.toFixed(2) + "\nReset tally, then Start auto or Launch once.");
       return true;
     }
     return false;
@@ -430,6 +419,8 @@
       alert("Wait until both boxes show Payout.");
       return;
     }
+    pendingLegs = 0;
+    if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
     autoOn = true;
     document.getElementById("btnAuto").disabled = true;
     document.getElementById("btnStop").disabled = false;
@@ -551,6 +542,7 @@
       if (data.error) {
         const e = data.error;
         log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
+        pendingLegs = 0;
         if (autoOn && /barrier|validation|insufficient/i.test(String(e.message || ""))) stopAuto("Auto stopped: " + (e.message || "error"));
         return;
       }
@@ -585,6 +577,7 @@
       authorized = false;
       document.getElementById("hedgeBtn").disabled = true;
       log("WS closed code " + ev.code, "bad");
+      pendingLegs = 0;
       if (autoOn) stopAuto("Auto stopped: socket closed");
       if (ev.code === 1006 && accessToken && accountList.length) {
         setTimeout(function () {
@@ -621,7 +614,11 @@
   }
   function executeHedge(fromAuto) {
     if (!authorized) return;
-    if (pendingLegs > 0) return;
+    if (!fromAuto) {
+      pendingLegs = 0;
+      if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
+    }
+    if (fromAuto && pendingLegs > 0) return;
     const hiQ = document.getElementById("higherProposal").textContent;
     const loQ = document.getElementById("lowerProposal").textContent;
     if (hiQ.indexOf("Payout") < 0 || loQ.indexOf("Payout") < 0) {
