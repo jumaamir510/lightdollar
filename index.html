@@ -2,665 +2,2387 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="deriv-site-verification" content="7362efd21eaf4b378d3d603317800a3ec8678144b6a44ac4ba0d319e8db24afb">
+  <meta
+    name="deriv-site-verification"
+    content="7362efd21eaf4b378d3d603317800a3ec8678144b6a44ac4ba0d319e8db24afb"
+  />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+
   <title>LightDollar</title>
+
   <style>
     :root {
-      --bg: #070b10; --card: rgba(18, 26, 36, .92); --line: #2a3545; --text: #eef3f8;
-      --muted: #8b9bb0; --up: #3ddc97; --down: #ff5c7a; --brand: #ff444f;
+      --bg: #070b10;
+      --card: rgba(18, 26, 36, 0.92);
+      --line: #2a3545;
+      --text: #eef3f8;
+      --muted: #8b9bb0;
+      --up: #3ddc97;
+      --down: #ff5c7a;
+      --brand: #ff444f;
+      --blue: #73c7ff;
+      --gold: #f5c15c;
     }
-    * { box-sizing: border-box; }
-    html, body { min-height: 100%; }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
     body {
-      margin: 0; font-family: Inter, Segoe UI, system-ui, sans-serif; background: var(--bg); color: var(--text);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 10% -10%, rgba(61,220,151,.12), transparent 50%),
-        radial-gradient(ellipse 60% 40% at 100% 0%, rgba(255,68,79,.08), transparent 45%),
-        linear-gradient(180deg, #05080c 0%, #0a1018 40%, #070b10 100%);
+      min-height: 100%;
     }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background-color: var(--bg);
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      background-image:
+        radial-gradient(
+          ellipse 80% 50% at 10% -10%,
+          rgba(61, 220, 151, 0.14),
+          transparent 50%
+        ),
+        radial-gradient(
+          ellipse 60% 40% at 100% 0%,
+          rgba(255, 68, 79, 0.09),
+          transparent 45%
+        ),
+        linear-gradient(
+          180deg,
+          #05080c 0%,
+          #0a1018 42%,
+          #070b10 100%
+        );
+    }
+
     body::before {
-      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
       background-image:
-        linear-gradient(rgba(61,220,151,.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(61,220,151,.04) 1px, transparent 1px);
+        linear-gradient(rgba(61, 220, 151, 0.04) 1px, transparent 1px),
+        linear-gradient(
+          90deg,
+          rgba(61, 220, 151, 0.04) 1px,
+          transparent 1px
+        );
       background-size: 48px 48px;
-      mask-image: linear-gradient(180deg, rgba(0,0,0,.9), rgba(0,0,0,.25) 70%, transparent);
+      mask-image: linear-gradient(
+        180deg,
+        rgba(0, 0, 0, 0.9),
+        rgba(0, 0, 0, 0.25) 70%,
+        transparent
+      );
     }
-    .nav, .desk, .hero, footer { position: relative; z-index: 1; }
-    .nav { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line); background: rgba(7,11,16,.75); backdrop-filter: blur(10px); }
-    .logo { font-weight: 800; letter-spacing: .06em; }
-    .logo span { color: var(--up); }
-    button, select, input {
-      font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #0e141c; color: var(--text);
+
+    .nav,
+    .hero,
+    .desk,
+    footer {
+      position: relative;
+      z-index: 1;
     }
-    button { cursor: pointer; font-weight: 700; }
-    .btn { padding: 10px 16px; border: 0; }
-    .btn-brand { background: var(--brand); color: #fff; }
-    .btn-up { background: var(--up); color: #062016; }
-    .btn-ghost { background: transparent; color: var(--text); }
-    .btn-wide { width: 100%; padding: 14px; margin: 16px 0; letter-spacing: .08em; }
-    .btn-stop { background: var(--down); color: #fff; }
-    .btn:disabled { opacity: .4; cursor: not-allowed; }
-    .hero { max-width: 720px; margin: 0 auto; padding: 48px 24px 72px; text-align: center; }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 11, 16, 0.76);
+      backdrop-filter: blur(10px);
+    }
+
+    .logo {
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+
+    .logo span {
+      color: var(--up);
+    }
+
+    button,
+    select,
+    input {
+      color: var(--text);
+      background: #0e141c;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 10px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border: 0;
+    }
+
+    .btn-brand {
+      color: #fff;
+      background: var(--brand);
+    }
+
+    .btn-up {
+      color: #062016;
+      background: var(--up);
+    }
+
+    .btn-stop {
+      color: #fff;
+      background: var(--down);
+    }
+
+    .btn-ghost {
+      color: var(--text);
+      background: transparent;
+      border: 1px solid var(--line);
+    }
+
+    .btn-wide {
+      width: 100%;
+      padding: 14px;
+      margin: 16px 0;
+      letter-spacing: 0.08em;
+    }
+
+    .hero {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 24px 72px;
+      text-align: center;
+    }
+
     .float-brand {
-      font-size: clamp(40px, 8vw, 64px); font-weight: 900; letter-spacing: .04em; margin: 0 0 20px;
+      margin: 0 0 20px;
+      font-size: clamp(40px, 8vw, 64px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
       animation: floaty 4.5s ease-in-out infinite;
     }
-    .float-brand .w { color: #fff; }
-    .float-brand .g { color: var(--up); }
-    @keyframes floaty {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-14px); }
+
+    .float-brand .white {
+      color: #fff;
     }
-    .logo-wrap { margin: 8px auto 28px; width: 120px; height: 120px; filter: drop-shadow(0 12px 24px rgba(61,220,151,.25)); animation: floaty 4.5s ease-in-out infinite 0.4s; }
-    .hero p { color: var(--muted); font-size: 17px; line-height: 1.5; }
-    .wa { display: inline-flex; align-items: center; gap: 8px; margin-top: 28px; color: var(--up); text-decoration: none; font-weight: 700; border: 1px solid rgba(61,220,151,.35); padding: 10px 16px; border-radius: 999px; }
-    .wa:hover { background: rgba(61,220,151,.1); }
-    .desk { display: none; max-width: 960px; margin: 0 auto; padding: 24px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; backdrop-filter: blur(8px); }
-    .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-    @media (max-width: 720px) { .grid, .grid3 { grid-template-columns: 1fr; } }
-    label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 10px 0 6px; }
-    input, select { width: 100%; padding: 10px 12px; }
-    .price { text-align: center; font-family: ui-monospace, monospace; font-size: 34px; color: var(--up); padding: 20px; }
-    .hi { border-top: 3px solid var(--up); }
-    .lo { border-top: 3px solid var(--down); }
-    .quote { min-height: 38px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
-    .log { height: 220px; overflow: auto; background: #0a0e13; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; }
-    .ok { color: var(--up); } .bad { color: var(--down); } .info { color: #7ec8ff; }
-    .warn { background: #2a2110; border: 1px solid #5c4a1e; color: #f5c15c; padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
-    .tally { font-family: ui-monospace, monospace; font-size: 15px; }
-    .tally b { font-size: 18px; }
-    footer { text-align: center; color: var(--muted); font-size: 12px; padding: 40px 20px; line-height: 1.6; }
-    .bar-wrap { display: none; }
-    .note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+    .float-brand .green {
+      color: var(--up);
+    }
+
+    @keyframes floaty {
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-14px);
+      }
+    }
+
+    .logo-wrap {
+      width: 120px;
+      height: 120px;
+      margin: 8px auto 28px;
+      filter: drop-shadow(0 12px 24px rgba(61, 220, 151, 0.25));
+      animation: floaty 4.5s ease-in-out infinite 0.4s;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.5;
+    }
+
+    .wa {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 28px;
+      padding: 10px 16px;
+      color: var(--up);
+      border: 1px solid rgba(61, 220, 151, 0.35);
+      border-radius: 999px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .wa:hover {
+      background: rgba(61, 220, 151, 0.1);
+    }
+
+    .desk {
+      display: none;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .card {
+      padding: 18px;
+      margin-bottom: 16px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .grid3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .grid,
+      .grid3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    label {
+      display: block;
+      margin: 10px 0 6px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .price {
+      padding: 20px;
+      color: var(--up);
+      font-family: ui-monospace, monospace;
+      font-size: 34px;
+      text-align: center;
+    }
+
+    .hi {
+      border-top: 3px solid var(--up);
+    }
+
+    .lo {
+      border-top: 3px solid var(--down);
+    }
+
+    .quote {
+      min-height: 38px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+    }
+
+    .log {
+      height: 230px;
+      padding: 12px;
+      overflow: auto;
+      background: #0a0e13;
+      border-radius: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+    }
+
+    .ok {
+      color: var(--up);
+    }
+
+    .bad {
+      color: var(--down);
+    }
+
+    .info {
+      color: var(--blue);
+    }
+
+    .warn {
+      padding: 12px;
+      margin-bottom: 16px;
+      color: var(--gold);
+      background: #2a2110;
+      border: 1px solid #5c4a1e;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .tally {
+      font-family: ui-monospace, monospace;
+      font-size: 15px;
+    }
+
+    .tally b {
+      font-size: 18px;
+    }
+
+    .bar-wrap,
+    .tick-prediction-wrap {
+      display: none;
+    }
+
+    .note {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .auto-status {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    footer {
+      padding: 40px 20px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+      text-align: center;
+    }
   </style>
 </head>
+
 <body>
   <nav class="nav">
     <div class="logo">LIGHT<span>DOLLAR</span></div>
+
     <div>
-      <button class="btn btn-ghost" id="btnOut" style="display:none" type="button" onclick="logout()">Sign out</button>
-      <button class="btn btn-brand" id="btnIn" type="button" onclick="login()">Login with Deriv</button>
+      <button
+        class="btn btn-ghost"
+        id="btnOut"
+        style="display: none"
+        type="button"
+        onclick="logout()"
+      >
+        Sign out
+      </button>
+
+      <button
+        class="btn btn-brand"
+        id="btnIn"
+        type="button"
+        onclick="login()"
+      >
+        Login with Deriv
+      </button>
     </div>
   </nav>
+
   <section id="landing">
     <div class="hero">
-      <h1 class="float-brand"><span class="w">LIGHT</span><span class="g">DOLLAR</span></h1>
+      <h1 class="float-brand">
+        <span class="white">LIGHT</span><span class="green">DOLLAR</span>
+      </h1>
+
       <div class="logo-wrap" aria-hidden="true">
         <svg viewBox="0 0 120 120" width="120" height="120">
           <defs>
-            <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#3ddc97"/>
-              <stop offset="100%" stop-color="#1a8f5c"/>
+            <linearGradient id="logoGradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#3ddc97" />
+              <stop offset="100%" stop-color="#1a8f5c" />
             </linearGradient>
           </defs>
-          <circle cx="60" cy="60" r="54" fill="none" stroke="#2a3545" stroke-width="2"/>
-          <rect x="28" y="58" width="14" height="28" rx="2" fill="#ff5c7a" opacity=".85"/>
-          <rect x="46" y="38" width="14" height="48" rx="2" fill="#3ddc97"/>
-          <rect x="64" y="48" width="14" height="38" rx="2" fill="#ff5c7a" opacity=".7"/>
-          <rect x="82" y="32" width="14" height="54" rx="2" fill="url(#g1)"/>
-          <text x="60" y="28" text-anchor="middle" fill="#3ddc97" font-size="22" font-family="Georgia, serif" font-weight="700">$</text>
+
+          <circle
+            cx="60"
+            cy="60"
+            r="54"
+            fill="none"
+            stroke="#2a3545"
+            stroke-width="2"
+          />
+
+          <rect
+            x="28"
+            y="58"
+            width="14"
+            height="28"
+            rx="2"
+            fill="#ff5c7a"
+            opacity="0.85"
+          />
+
+          <rect
+            x="46"
+            y="38"
+            width="14"
+            height="48"
+            rx="2"
+            fill="#3ddc97"
+          />
+
+          <rect
+            x="64"
+            y="48"
+            width="14"
+            height="38"
+            rx="2"
+            fill="#ff5c7a"
+            opacity="0.7"
+          />
+
+          <rect
+            x="82"
+            y="32"
+            width="14"
+            height="54"
+            rx="2"
+            fill="url(#logoGradient)"
+          />
+
+          <text
+            x="60"
+            y="28"
+            text-anchor="middle"
+            fill="#3ddc97"
+            font-size="22"
+            font-family="Georgia, serif"
+            font-weight="700"
+          >
+            $
+          </text>
         </svg>
       </div>
-      <p>Independent desk. Login with Deriv. Hedge Higher/Lower, Rise/Fall, Only Ups/Downs, High/Low Tick.</p>
-      <p><button class="btn btn-brand" type="button" onclick="login()">Login with Deriv</button></p>
-      <p id="bootMsg" style="color:var(--muted);font-size:13px"></p>
-      <a class="wa" href="https://wa.me/254793812338" target="_blank" rel="noopener">WhatsApp help · +254 793 812 338</a>
+
+      <p>
+        Independent trading desk using Deriv OAuth 2.0 and the Deriv options
+        API.
+      </p>
+
+      <p>
+        <button
+          class="btn btn-brand"
+          type="button"
+          onclick="login()"
+        >
+          Login with Deriv
+        </button>
+      </p>
+
+      <p
+        id="bootMsg"
+        style="color: var(--muted); font-size: 13px"
+      ></p>
+
+      <a
+        class="wa"
+        href="https://wa.me/254793812338"
+        target="_blank"
+        rel="noopener"
+      >
+        WhatsApp help · +254 793 812 338
+      </a>
     </div>
   </section>
+
   <main class="desk" id="desk">
     <div class="card row">
-      <div style="min-width:220px">
+      <div style="min-width: 220px">
         <label>Account</label>
-        <select id="accountSelector" onchange="switchAccount()"></select>
+
+        <select
+          id="accountSelector"
+          onchange="switchAccount()"
+        ></select>
       </div>
-      <div style="text-align:right">
-        <div id="statusText" style="color:var(--muted);font-size:13px">Connecting…</div>
-        <div id="balanceText" style="font-size:22px;font-weight:800">—</div>
+
+      <div style="text-align: right">
+        <div
+          id="statusText"
+          style="color: var(--muted); font-size: 13px"
+        >
+          Connecting…
+        </div>
+
+        <div
+          id="balanceText"
+          style="font-size: 22px; font-weight: 800"
+        >
+          —
+        </div>
       </div>
     </div>
+
     <div class="card">
       <div class="grid3 tally">
-        <div>Total profit<br><b class="ok" id="tallyWin">$0.00</b></div>
-        <div>Total loss<br><b class="bad" id="tallyLoss">$0.00</b></div>
-        <div>Net<br><b id="tallyNet">$0.00</b></div>
+        <div>
+          Total profit<br />
+          <b class="ok" id="tallyWin">$0.00</b>
+        </div>
+
+        <div>
+          Total loss<br />
+          <b class="bad" id="tallyLoss">$0.00</b>
+        </div>
+
+        <div>
+          Net<br />
+          <b id="tallyNet">$0.00</b>
+        </div>
       </div>
-      <div class="grid" style="margin-top:12px">
+
+      <div class="grid" style="margin-top: 12px">
         <div>
           <label>Target profit ($)</label>
-          <input id="tp" type="number" min="0" step="0.01" value="5" />
+
+          <input
+            id="tp"
+            type="number"
+            min="0"
+            step="0.01"
+            value="5"
+          />
         </div>
+
         <div>
           <label>Stop loss ($)</label>
-          <input id="sl" type="number" min="0" step="0.01" value="5" />
+
+          <input
+            id="sl"
+            type="number"
+            min="0"
+            step="0.01"
+            value="5"
+          />
         </div>
       </div>
-      <p class="note">Auto buys a hedge, waits until both legs close, then buys again until target or stop. After TP/SL, Reset tally then Start auto or Launch once. Not a guaranteed profit. Demo first.</p>
-      <div class="row" style="margin-top:10px">
-        <button class="btn btn-up" type="button" id="btnAuto" onclick="startAuto()">Start auto</button>
-        <button class="btn btn-stop" type="button" id="btnStop" onclick="stopAuto('Stopped')" disabled>Stop auto</button>
-        <button class="btn btn-ghost" type="button" onclick="resetTally()">Reset tally</button>
+
+      <p class="note">
+        Auto buys both legs, waits until both contracts settle, updates the
+        tally, checks target/stop, and only then starts another round.
+      </p>
+
+      <div class="row" style="margin-top: 10px">
+        <button
+          class="btn btn-up"
+          type="button"
+          id="btnAuto"
+          onclick="startAuto()"
+        >
+          Start auto
+        </button>
+
+        <button
+          class="btn btn-stop"
+          type="button"
+          id="btnStop"
+          onclick="stopAuto('Auto stopped manually')"
+          disabled
+        >
+          Stop auto
+        </button>
+
+        <button
+          class="btn btn-ghost"
+          type="button"
+          onclick="resetTally()"
+        >
+          Reset tally
+        </button>
+      </div>
+
+      <div class="auto-status" id="autoStatus">
+        Auto is stopped.
       </div>
     </div>
-    <div class="warn" id="modeWarn">Demo. Wait for Payout in both boxes, then Launch once. Hedging both sides is not a locked profit.</div>
+
+    <div class="warn" id="modeWarn">
+      Demo first. Wait until both payout quotes are available before launching.
+    </div>
+
     <div class="card price" id="livePrice">—</div>
+
     <div class="card">
       <div class="grid">
         <div>
           <label>Index</label>
-          <select id="symbol" onchange="onMarketChange()">
-            <option value="R_10" selected>Volatility 10</option>
-            <option value="1HZ10V">Volatility 10 (1s)</option>
-            <option value="R_25">Volatility 25</option>
-            <option value="1HZ25V">Volatility 25 (1s)</option>
-            <option value="R_50">Volatility 50</option>
-            <option value="1HZ50V">Volatility 50 (1s)</option>
-            <option value="R_75">Volatility 75</option>
-            <option value="1HZ75V">Volatility 75 (1s)</option>
-            <option value="R_100">Volatility 100</option>
-            <option value="1HZ100V">Volatility 100 (1s)</option>
-            <option value="stpRNG">Step Index</option>
-            <option value="JD10">Jump 10</option>
-            <option value="JD25">Jump 25</option>
-            <option value="JD50">Jump 50</option>
-            <option value="JD75">Jump 75</option>
-            <option value="JD100">Jump 100</option>
-          </select>
+
+          <select
+            id="symbol"
+            onchange="onMarketChange()"
+          ></select>
         </div>
+
         <div>
           <label>Contract</label>
-          <select id="mode" onchange="onModeChange()">
+
+          <select
+            id="mode"
+            onchange="onModeChange()"
+          >
             <option value="hl" selected>Higher / Lower</option>
             <option value="rf">Rise / Fall</option>
             <option value="od">Only Ups / Only Downs</option>
             <option value="ht">High Tick / Low Tick</option>
           </select>
         </div>
+
         <div>
           <label id="durLabel">Duration (ticks 5–10)</label>
-          <input id="ticks" type="number" min="5" max="10" value="5" oninput="requestProposals()" />
+
+          <input
+            id="ticks"
+            type="number"
+            min="5"
+            max="10"
+            value="5"
+            oninput="requestProposals()"
+          />
+        </div>
+
+        <div
+          class="tick-prediction-wrap"
+          id="tickPredictionWrap"
+        >
+          <label>Tick Prediction — shared by High and Low</label>
+
+          <select
+            id="selectedTick"
+            onchange="requestProposals()"
+          >
+            <option value="1" selected>Tick 1</option>
+            <option value="2">Tick 2</option>
+            <option value="3">Tick 3</option>
+            <option value="4">Tick 4</option>
+            <option value="5">Tick 5</option>
+          </select>
         </div>
       </div>
     </div>
+
     <div class="grid">
       <div class="card hi">
-        <h3 style="margin:0;color:var(--up)" id="hiTitle">Higher</h3>
+        <h3
+          id="hiTitle"
+          style="margin: 0; color: var(--up)"
+        >
+          Higher
+        </h3>
+
         <div class="bar-wrap" id="hiBarWrap">
           <label>Relative barrier</label>
-          <input id="higherBarrier" value="-0.035" oninput="requestProposals()" />
+
+          <input
+            id="higherBarrier"
+            value="-0.035"
+            oninput="requestProposals()"
+          />
         </div>
+
         <label>Stake</label>
-        <input id="higherStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
-        <div class="quote" id="higherProposal">Waiting for tick…</div>
+
+        <input
+          id="higherStake"
+          type="number"
+          min="0.35"
+          step="0.01"
+          value="0.35"
+          oninput="requestProposals()"
+        />
+
+        <div class="quote" id="higherProposal">
+          Waiting for tick…
+        </div>
       </div>
+
       <div class="card lo">
-        <h3 style="margin:0;color:var(--down)" id="loTitle">Lower</h3>
+        <h3
+          id="loTitle"
+          style="margin: 0; color: var(--down)"
+        >
+          Lower
+        </h3>
+
         <div class="bar-wrap" id="loBarWrap">
           <label>Relative barrier</label>
-          <input id="lowerBarrier" value="+0.035" oninput="requestProposals()" />
+
+          <input
+            id="lowerBarrier"
+            value="+0.035"
+            oninput="requestProposals()"
+          />
         </div>
+
         <label>Stake</label>
-        <input id="lowerStake" type="number" min="0.35" step="0.01" value="0.35" oninput="requestProposals()" />
-        <div class="quote" id="lowerProposal">Waiting for tick…</div>
+
+        <input
+          id="lowerStake"
+          type="number"
+          min="0.35"
+          step="0.01"
+          value="0.35"
+          oninput="requestProposals()"
+        />
+
+        <div class="quote" id="lowerProposal">
+          Waiting for tick…
+        </div>
       </div>
     </div>
-    <button class="btn btn-up btn-wide" id="hedgeBtn" type="button" onclick="executeHedge(false)" disabled>LAUNCH ONCE</button>
+
+    <button
+      class="btn btn-up btn-wide"
+      id="hedgeBtn"
+      type="button"
+      onclick="executeHedge(false)"
+      disabled
+    >
+      LAUNCH ONCE
+    </button>
+
     <div class="card">
       <div class="row">
         <strong>Log</strong>
-        <button class="btn btn-ghost" type="button" onclick="document.getElementById('logBox').innerHTML=''">Clear</button>
+
+        <button
+          class="btn btn-ghost"
+          type="button"
+          onclick="document.getElementById('logBox').innerHTML = ''"
+        >
+          Clear
+        </button>
       </div>
+
       <div class="log" id="logBox"></div>
     </div>
   </main>
+
   <footer>
-    LightDollar is independent software using the Deriv API. Not owned or endorsed by Deriv Group.<br />
-    Digital options can wipe a balance quickly. You are responsible for your account and trades.
+    LightDollar is independent software using the Deriv API. It is not owned
+    or endorsed by Deriv Group.<br />
+    Options trading can result in rapid financial loss. You are responsible
+    for your account and trades.
   </footer>
-<script>
-  const CLIENT_ID = "34LSS3ByXbwxLCYp5i3Vd";
-  const REDIRECT_URI = location.origin;
-  const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
-  const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
-  let ws, authorized = false, currency = "USD";
-  let accessToken = "";
-  let accountList = [];
-  let reqSeq = 1;
-  let gotTick = false;
-  let propTimer = null;
-  let opening = false;
-  let lastOtpAt = 0;
-  let sessionWin = 0, sessionLoss = 0, sessionNet = 0;
-  let autoOn = false;
-  let pendingLegs = 0;
-  let nextRoundTimer = null;
+  <script>
+    const CLIENT_ID = "34LSS3ByXbwxLCYp5i3Vd";
+    const REDIRECT_URI = location.origin;
+    const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
+    const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
 
-  function mode() { return document.getElementById("mode").value; }
-  function isHL() { return mode() === "hl"; }
-  function isOD() { return mode() === "od"; }
-  function isHT() { return mode() === "ht"; }
-  function sides() {
-    if (isHL()) return { up: "HIGHER", down: "LOWER" };
-    if (isOD()) return { up: "RUNHIGH", down: "RUNLOW" };
-    if (isHT()) return { up: "TICKHIGH", down: "TICKLOW" };
-    return { up: "CALL", down: "PUT" };
-  }
+    const ALL_MARKETS = [
+      { symbol: "R_10", label: "Volatility 10" },
+      { symbol: "1HZ10V", label: "Volatility 10 (1s)", oneSecond: true },
+      { symbol: "R_25", label: "Volatility 25" },
+      { symbol: "1HZ25V", label: "Volatility 25 (1s)", oneSecond: true },
+      { symbol: "R_50", label: "Volatility 50" },
+      { symbol: "1HZ50V", label: "Volatility 50 (1s)", oneSecond: true },
+      { symbol: "R_75", label: "Volatility 75" },
+      { symbol: "1HZ75V", label: "Volatility 75 (1s)", oneSecond: true },
+      { symbol: "R_100", label: "Volatility 100" },
+      { symbol: "1HZ100V", label: "Volatility 100 (1s)", oneSecond: true },
+      { symbol: "stpRNG", label: "Step Index" },
+      { symbol: "JD10", label: "Jump 10" },
+      { symbol: "JD25", label: "Jump 25" },
+      { symbol: "JD50", label: "Jump 50" },
+      { symbol: "JD75", label: "Jump 75" },
+      { symbol: "JD100", label: "Jump 100" }
+    ];
 
-  function authHeaders() {
-    return { "Authorization": "Bearer " + accessToken, "Accept": "application/json", "Content-Type": "application/json" };
-  }
-  function log(msg, cls) {
-    const box = document.getElementById("logBox");
-    if (!box) { const boot = document.getElementById("bootMsg"); if (boot) boot.textContent = msg; return; }
-    const d = document.createElement("div");
-    d.className = cls || "info";
-    d.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
-    box.prepend(d);
-  }
-  function b64url(bytes) {
-    let s = btoa(String.fromCharCode.apply(null, Array.from(bytes)));
-    return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  }
-  function randomString(len) {
-    const bytes = new Uint8Array(len);
-    crypto.getRandomValues(bytes);
-    return b64url(bytes);
-  }
-  async function sha256b64url(str) {
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-    return b64url(new Uint8Array(hash));
-  }
-  async function login() {
-    const verifier = randomString(32);
-    const state = randomString(16);
-    sessionStorage.setItem("ld_verifier", verifier);
-    sessionStorage.setItem("ld_state", state);
-    const challenge = await sha256b64url(verifier);
-    location.href = AUTH_URL
-      + "?client_id=" + encodeURIComponent(CLIENT_ID)
-      + "&response_type=code"
-      + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
-      + "&code_challenge=" + encodeURIComponent(challenge)
-      + "&code_challenge_method=S256"
-      + "&state=" + encodeURIComponent(state)
-      + "&scope=trade";
-  }
-  async function exchangeCode(code, state) {
-    const savedState = sessionStorage.getItem("ld_state");
-    const verifier = sessionStorage.getItem("ld_verifier");
-    if (!verifier) throw new Error("Missing PKCE verifier. Login again from this site.");
-    if (savedState && state && savedState !== state) throw new Error("OAuth state mismatch.");
-    const body = new URLSearchParams({
-      grant_type: "authorization_code", code: code, redirect_uri: REDIRECT_URI,
-      client_id: CLIENT_ID, code_verifier: verifier
+    const HIGH_LOW_TICK_MARKETS = ALL_MARKETS.filter(function (market) {
+      return market.oneSecond === true;
     });
-    const res = await fetch(TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString()
-    });
-    const data = await res.json().catch(function () { return {}; });
-    if (!res.ok) throw new Error(data.error_description || data.error || ("Token HTTP " + res.status));
-    if (!data.access_token) throw new Error("No access_token");
-    return data;
-  }
-  function showDesk() {
-    document.getElementById("landing").style.display = "none";
-    document.getElementById("desk").style.display = "block";
-    document.getElementById("btnIn").style.display = "none";
-    document.getElementById("btnOut").style.display = "inline-block";
-  }
-  function logout() {
-    stopAuto("Signed out");
-    sessionStorage.removeItem("ld_access");
-    sessionStorage.removeItem("ld_verifier");
-    sessionStorage.removeItem("ld_state");
-    if (ws) try { ws.close(); } catch (e) {}
-    location.href = REDIRECT_URI;
-  }
-  function redact(obj) {
-    try {
-      return JSON.stringify(obj).replace(/"(access_token|token|otp|authorization|url)":"[^"]*"/gi, '"$1":"***"').slice(0, 360);
-    } catch (e) { return ""; }
-  }
-  async function apiJson(url, opts) {
-    const res = await fetch(url, opts);
-    const text = await res.text();
-    let data = {};
-    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { raw: text.slice(0, 160) }; }
-    if (!res.ok) throw new Error((data.message || data.error || ("HTTP " + res.status)) + " " + redact(data));
-    return data;
-  }
-  function applyAccount(a) {
-    currency = a.currency || "USD";
-    const demo = String(a.account_type || "").toLowerCase() === "demo";
-    document.getElementById("statusText").textContent = (demo ? "Demo" : "Real") + " · " + a.account_id;
-    if (a.balance != null) document.getElementById("balanceText").textContent = Number(a.balance).toFixed(2) + " " + currency;
-  }
-  function relBarrier(str) {
-    var s = String(str || "").trim();
-    if (!s) return null;
-    if (s.charAt(0) !== "+" && s.charAt(0) !== "-") s = "+" + s;
-    if (!/^[+-]\d+(\.\d+)?$/.test(s)) return null;
-    return s;
-  }
-  function contractParams(side, amount, barrierRel) {
-    const p = {
-      amount: amount,
-      basis: "stake",
-      contract_type: side,
-      currency: currency,
-      duration: parseInt(document.getElementById("ticks").value, 10),
-      duration_unit: "t",
-      underlying_symbol: document.getElementById("symbol").value
-    };
-    if (isHL() && barrierRel) p.barrier = barrierRel;
-    return p;
-  }
-  function wsSend(obj) {
-    if (!ws || ws.readyState !== 1) return;
-    obj.req_id = reqSeq++;
-    ws.send(JSON.stringify(obj));
-  }
-  function isDownType(t) {
-    return t === "LOWER" || t === "PUT" || t === "RUNLOW" || t === "TICKLOW";
-  }
-  function isUpType(t) {
-    return t === "HIGHER" || t === "CALL" || t === "RUNHIGH" || t === "TICKHIGH";
-  }
-  function clampTicks(min, max, fallback) {
-    const ticks = document.getElementById("ticks");
-    ticks.min = min;
-    ticks.max = max;
-    ticks.disabled = min === max;
-    var v = parseInt(ticks.value, 10);
-    if (isNaN(v) || v < min || v > max) ticks.value = fallback;
-  }
-  function updateTally() {
-    document.getElementById("tallyWin").textContent = "$" + sessionWin.toFixed(2);
-    document.getElementById("tallyLoss").textContent = "$" + sessionLoss.toFixed(2);
-    const netEl = document.getElementById("tallyNet");
-    netEl.textContent = (sessionNet >= 0 ? "+" : "") + "$" + sessionNet.toFixed(2);
-    netEl.style.color = sessionNet >= 0 ? "var(--up)" : "var(--down)";
-  }
-  function resetTally() {
-    sessionWin = 0; sessionLoss = 0; sessionNet = 0;
-    pendingLegs = 0;
-    if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
-    updateTally();
-    document.getElementById("btnAuto").disabled = false;
-    document.getElementById("btnStop").disabled = !autoOn;
-    log("Tally reset. You can Launch once or Start auto again.", "info");
-  }
-  function checkStops() {
-    const tp = parseFloat(document.getElementById("tp").value) || 0;
-    const sl = parseFloat(document.getElementById("sl").value) || 0;
-    if (tp > 0 && sessionNet >= tp) {
-      stopAuto("Target profit hit: $" + sessionNet.toFixed(2));
-      alert("Target profit hit: $" + sessionNet.toFixed(2) + "\nReset tally, then Start auto or Launch once.");
-      return true;
+
+    let ws = null;
+    let authorized = false;
+    let currency = "USD";
+    let accessToken = "";
+    let accountList = [];
+
+    let reqSeq = 1;
+    let gotTick = false;
+    let tickSubscriptionId = null;
+    let propTimer = null;
+    let opening = false;
+
+    let sessionWin = 0;
+    let sessionLoss = 0;
+    let sessionNet = 0;
+
+    let autoOn = false;
+    let nextRoundTimer = null;
+    let currentRound = null;
+    let controlsLocked = false;
+
+    let previousMode = "hl";
+    let savedGeneralSymbol = "R_10";
+
+    const proposalMeta = new Map();
+    const knownContracts = new Set();
+    const settledContracts = new Set();
+
+    function mode() {
+      return document.getElementById("mode").value;
     }
-    if (sl > 0 && sessionNet <= -sl) {
-      stopAuto("Stop loss reached: $" + sessionNet.toFixed(2));
-      alert("Stop loss reached: $" + sessionNet.toFixed(2) + "\nReset tally, then Start auto or Launch once.");
-      return true;
+
+    function isHL() {
+      return mode() === "hl";
     }
-    return false;
-  }
-  function startAuto() {
-    if (!authorized) return;
-    if (document.getElementById("higherProposal").textContent.indexOf("Payout") < 0 ||
-        document.getElementById("lowerProposal").textContent.indexOf("Payout") < 0) {
-      alert("Wait until both boxes show Payout.");
-      return;
+
+    function isOD() {
+      return mode() === "od";
     }
-    pendingLegs = 0;
-    if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
-    autoOn = true;
-    document.getElementById("btnAuto").disabled = true;
-    document.getElementById("btnStop").disabled = false;
-    log("Auto started. Not a guaranteed profit.", "info");
-    executeHedge(true);
-  }
-  function stopAuto(reason) {
-    autoOn = false;
-    pendingLegs = 0;
-    if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
-    const ba = document.getElementById("btnAuto");
-    const bs = document.getElementById("btnStop");
-    if (ba) ba.disabled = false;
-    if (bs) bs.disabled = true;
-    if (reason) log(reason, /profit/i.test(reason) ? "ok" : "bad");
-  }
-  function onLegClosed(profit) {
-    const p = Number(profit) || 0;
-    sessionNet += p;
-    if (p > 0) sessionWin += p;
-    else sessionLoss += Math.abs(p);
-    updateTally();
-    if (pendingLegs > 0) pendingLegs -= 1;
-    if (pendingLegs > 0) return;
-    if (checkStops()) return;
-    if (autoOn && authorized) {
-      nextRoundTimer = setTimeout(function () { executeHedge(true); }, 800);
+
+    function isHT() {
+      return mode() === "ht";
     }
-  }
-  function onModeChange() {
-    const warn = document.getElementById("modeWarn");
-    document.getElementById("hiBarWrap").style.display = isHL() ? "block" : "none";
-    document.getElementById("loBarWrap").style.display = isHL() ? "block" : "none";
-    if (isHT()) {
-      document.getElementById("hiTitle").textContent = "High Tick";
-      document.getElementById("loTitle").textContent = "Low Tick";
-      document.getElementById("durLabel").textContent = "Duration (fixed 5 ticks)";
-      clampTicks(5, 5, 5);
-      warn.textContent = "High/Low Tick: last of 5 is high or low. Middle last tick can lose both. Not a lock.";
-    } else if (isOD()) {
-      document.getElementById("hiTitle").textContent = "Only Ups";
-      document.getElementById("loTitle").textContent = "Only Downs";
-      document.getElementById("durLabel").textContent = "Run length (ticks 2–5)";
-      clampTicks(2, 5, 5);
-      warn.textContent = "Only Ups/Downs: mixed path loses both. They cannot both win.";
-    } else if (isHL()) {
-      document.getElementById("hiTitle").textContent = "Higher";
-      document.getElementById("loTitle").textContent = "Lower";
-      document.getElementById("durLabel").textContent = "Duration (ticks 5–10)";
-      clampTicks(5, 10, 5);
-      warn.textContent = "Higher/Lower = HIGHER/LOWER + relative barrier. Hedging is not a locked profit.";
-    } else {
-      document.getElementById("hiTitle").textContent = "Rise (CALL)";
-      document.getElementById("loTitle").textContent = "Fall (PUT)";
-      document.getElementById("durLabel").textContent = "Duration (ticks 1–6)";
-      clampTicks(1, 6, 5);
-      warn.textContent = "Rise/Fall = CALL/PUT, ticks 1–6. Hedging both sides is not a locked profit.";
+
+    function sides() {
+      if (isHL()) {
+        return { up: "HIGHER", down: "LOWER" };
+      }
+
+      if (isOD()) {
+        return { up: "RUNHIGH", down: "RUNLOW" };
+      }
+
+      if (isHT()) {
+        return { up: "TICKHIGH", down: "TICKLOW" };
+      }
+
+      return { up: "CALL", down: "PUT" };
     }
-    requestProposals();
-  }
-  async function loadAccountsAndConnect() {
-    log("GET /proxy/accounts …");
-    const data = await apiJson("/proxy/accounts", { headers: authHeaders() });
-    const list = (data && data.data) || [];
-    if (!Array.isArray(list) || !list.length) { log("No accounts: " + redact(data), "bad"); return; }
-    accountList = list;
-    const sel = document.getElementById("accountSelector");
-    sel.innerHTML = "";
-    list.forEach(function (a, i) {
-      const o = document.createElement("option");
-      o.value = String(i);
-      const demo = String(a.account_type || "").toLowerCase() === "demo";
-      o.textContent = (demo ? "Demo " : "Real ") + a.account_id + " (" + (a.currency || "") + ")";
-      sel.appendChild(o);
-    });
-    log("Accounts loaded: " + list.length, "ok");
-    await connectSelectedAccount();
-  }
-  async function connectSelectedAccount() {
-    if (opening) return;
-    if (Date.now() - lastOtpAt < 4000) return;
-    opening = true;
-    lastOtpAt = Date.now();
-    try {
-      const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
-      const acc = accountList[i];
-      const id = acc && acc.account_id;
-      if (!id) { log("No account_id", "bad"); return; }
-      applyAccount(acc);
-      log("POST OTP for " + id + " …");
-      const otpData = await apiJson("/proxy/accounts/" + encodeURIComponent(id) + "/otp", {
-        method: "POST", headers: authHeaders(), body: "{}"
-      });
-      const wsUrl = otpData && otpData.data && otpData.data.url;
-      if (!wsUrl || String(wsUrl).indexOf("wss://") !== 0) { log("OTP had no data.url: " + redact(otpData), "bad"); return; }
-      log("OTP ok. Opening trading socket…", "ok");
-      openReturnedSocket(wsUrl);
-    } finally { opening = false; }
-  }
-  function switchAccount() { connectSelectedAccount().catch(function (e) { log(e.message, "bad"); }); }
-  function openReturnedSocket(wsUrl) {
-    if (ws) try { ws.onclose = null; ws.close(); } catch (e) {}
-    authorized = false;
-    gotTick = false;
-    document.getElementById("hedgeBtn").disabled = true;
-    ws = new WebSocket(wsUrl);
-    ws.onopen = function () {
-      authorized = true;
-      document.getElementById("hedgeBtn").disabled = false;
-      log("Socket open (OTP)", "ok");
-      const i = parseInt(document.getElementById("accountSelector").value, 10) || 0;
-      if (accountList[i]) applyAccount(accountList[i]);
-      onModeChange();
-      onMarketChange();
-    };
-    ws.onmessage = function (ev) {
-      let data;
-      try { data = JSON.parse(ev.data); } catch (e) { return; }
-      if (data.error) {
-        const e = data.error;
-        log((e.message || e.code || "error") + (e.details ? " " + redact(e.details) : ""), "bad");
-        pendingLegs = 0;
-        if (autoOn && /barrier|validation|insufficient/i.test(String(e.message || ""))) stopAuto("Auto stopped: " + (e.message || "error"));
+
+    function isDownType(contractType) {
+      return (
+        contractType === "LOWER" ||
+        contractType === "PUT" ||
+        contractType === "RUNLOW" ||
+        contractType === "TICKLOW"
+      );
+    }
+
+    function isUpType(contractType) {
+      return (
+        contractType === "HIGHER" ||
+        contractType === "CALL" ||
+        contractType === "RUNHIGH" ||
+        contractType === "TICKHIGH"
+      );
+    }
+
+    function authHeaders() {
+      return {
+        Authorization: "Bearer " + accessToken,
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      };
+    }
+
+    function log(message, className) {
+      const box = document.getElementById("logBox");
+
+      if (!box) {
+        const boot = document.getElementById("bootMsg");
+
+        if (boot) {
+          boot.textContent = message;
+        }
+
         return;
       }
-      if (data.tick && data.tick.quote != null) {
-        document.getElementById("livePrice").textContent = data.tick.quote;
-        if (!gotTick) { gotTick = true; requestProposals(); }
-      }
-      if (data.proposal && data.proposal.payout != null) {
-        const p = data.proposal;
-        const ask = p.ask_price || 0;
-        const net = (p.payout - ask).toFixed(2);
-        const echo = data.echo_req || {};
-        const t = echo.contract_type || "";
-        const id = isDownType(t) ? "lowerProposal" : "higherProposal";
-        document.getElementById(id).textContent = "Payout $" + Number(p.payout).toFixed(2) + " · net +$" + net;
-      }
-      if (data.buy) {
-        log("Order " + (data.buy.contract_id || "") + " stake $" + (data.buy.buy_price || ""), "info");
-        if (data.buy.contract_id) wsSend({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
-      }
-      const poc = data.proposal_open_contract;
-      if (poc && poc.is_sold) {
-        const t = poc.contract_type || "";
-        const side = isUpType(t) ? "UP" : "DOWN";
-        const pr = Number(poc.profit) || 0;
-        if (pr > 0) log(side + " win +$" + pr.toFixed(2), "ok");
-        else log(side + " loss $" + pr.toFixed(2), "bad");
-        onLegClosed(pr);
-      }
-    };
-    ws.onclose = function (ev) {
-      authorized = false;
-      document.getElementById("hedgeBtn").disabled = true;
-      log("WS closed code " + ev.code, "bad");
-      pendingLegs = 0;
-      if (autoOn) stopAuto("Auto stopped: socket closed");
-      if (ev.code === 1006 && accessToken && accountList.length) {
-        setTimeout(function () {
-          connectSelectedAccount().catch(function (e) { log(e.message, "bad"); });
-        }, 5000);
-      }
-    };
-  }
-  function onMarketChange() {
-    if (!ws || ws.readyState !== 1) return;
-    gotTick = false;
-    document.getElementById("livePrice").textContent = "…";
-    document.getElementById("higherProposal").textContent = "Waiting for tick…";
-    document.getElementById("lowerProposal").textContent = "Waiting for tick…";
-    wsSend({ ticks: document.getElementById("symbol").value, subscribe: 1 });
-  }
-  function requestProposals() {
-    if (!authorized || !ws || ws.readyState !== 1 || !gotTick) return;
-    clearTimeout(propTimer);
-    propTimer = setTimeout(function () {
-      const s = sides();
-      const hs = parseFloat(document.getElementById("higherStake").value);
-      const ls = parseFloat(document.getElementById("lowerStake").value);
-      const ticks = parseInt(document.getElementById("ticks").value, 10);
-      const tmin = parseInt(document.getElementById("ticks").min, 10);
-      const tmax = parseInt(document.getElementById("ticks").max, 10);
-      if (ticks < tmin || ticks > tmax) return;
-      const hb = isHL() ? relBarrier(document.getElementById("higherBarrier").value) : null;
-      const lb = isHL() ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-      if (isHL() && (!hb || !lb)) return;
-      if (hs >= 0.35) wsSend(Object.assign({ proposal: 1 }, contractParams(s.up, hs, hb)));
-      if (ls >= 0.35) wsSend(Object.assign({ proposal: 1 }, contractParams(s.down, ls, lb)));
-    }, 250);
-  }
-  function executeHedge(fromAuto) {
-    if (!authorized) return;
-    if (!fromAuto) {
-      pendingLegs = 0;
-      if (nextRoundTimer) { clearTimeout(nextRoundTimer); nextRoundTimer = null; }
+
+      const entry = document.createElement("div");
+      entry.className = className || "info";
+      entry.textContent =
+        "[" + new Date().toLocaleTimeString() + "] " + message;
+
+      box.prepend(entry);
     }
-    if (fromAuto && pendingLegs > 0) return;
-    const hiQ = document.getElementById("higherProposal").textContent;
-    const loQ = document.getElementById("lowerProposal").textContent;
-    if (hiQ.indexOf("Payout") < 0 || loQ.indexOf("Payout") < 0) {
-      if (!fromAuto) alert("Wait until both boxes show Payout.");
-      else stopAuto("Auto stopped: no quotes");
-      return;
+
+    function b64url(bytes) {
+      let stringValue = btoa(
+        String.fromCharCode.apply(null, Array.from(bytes))
+      );
+
+      return stringValue
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
     }
-    const s = sides();
-    const hs = parseFloat(document.getElementById("higherStake").value);
-    const ls = parseFloat(document.getElementById("lowerStake").value);
-    const hb = isHL() ? relBarrier(document.getElementById("higherBarrier").value) : null;
-    const lb = isHL() ? relBarrier(document.getElementById("lowerBarrier").value) : null;
-    pendingLegs = 2;
-    log("Sending " + s.up + "+" + s.down);
-    wsSend({ buy: "1", price: hs, parameters: contractParams(s.up, hs, hb) });
-    wsSend({ buy: "1", price: ls, parameters: contractParams(s.down, ls, lb) });
-  }
-  async function startTradingSession(token) {
-    accessToken = token;
-    showDesk();
-    try { await loadAccountsAndConnect(); } catch (e) { log(e.message, "bad"); }
-  }
-  async function boot() {
-    const q = new URLSearchParams(location.search);
-    if (q.get("error")) { document.getElementById("bootMsg").textContent = "OAuth error: " + q.get("error"); return; }
-    if (q.get("code")) {
-      document.getElementById("bootMsg").textContent = "Exchanging token…";
+
+    function randomString(length) {
+      const bytes = new Uint8Array(length);
+      crypto.getRandomValues(bytes);
+      return b64url(bytes);
+    }
+
+    async function sha256b64url(value) {
+      const encoded = new TextEncoder().encode(value);
+      const hash = await crypto.subtle.digest("SHA-256", encoded);
+      return b64url(new Uint8Array(hash));
+    }
+
+    async function login() {
+      const verifier = randomString(32);
+      const state = randomString(16);
+      const challenge = await sha256b64url(verifier);
+
+      sessionStorage.setItem("ld_verifier", verifier);
+      sessionStorage.setItem("ld_state", state);
+
+      location.href =
+        AUTH_URL +
+        "?client_id=" +
+        encodeURIComponent(CLIENT_ID) +
+        "&response_type=code" +
+        "&redirect_uri=" +
+        encodeURIComponent(REDIRECT_URI) +
+        "&code_challenge=" +
+        encodeURIComponent(challenge) +
+        "&code_challenge_method=S256" +
+        "&state=" +
+        encodeURIComponent(state) +
+        "&scope=trade";
+    }
+
+    async function exchangeCode(code, state) {
+      const savedState = sessionStorage.getItem("ld_state");
+      const verifier = sessionStorage.getItem("ld_verifier");
+
+      if (!verifier) {
+        throw new Error(
+          "Missing PKCE verifier. Login again from this site."
+        );
+      }
+
+      if (savedState && state && savedState !== state) {
+        throw new Error("OAuth state mismatch.");
+      }
+
+      const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code: code,
+        redirect_uri: REDIRECT_URI,
+        client_id: CLIENT_ID,
+        code_verifier: verifier
+      });
+
+      const response = await fetch(TOKEN_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+
+      const data = await response.json().catch(function () {
+        return {};
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          data.error_description ||
+          data.error ||
+          "Token HTTP " + response.status
+        );
+      }
+
+      if (!data.access_token) {
+        throw new Error("No access_token");
+      }
+
+      return data;
+    }
+
+    function showDesk() {
+      document.getElementById("landing").style.display = "none";
+      document.getElementById("desk").style.display = "block";
+      document.getElementById("btnIn").style.display = "none";
+      document.getElementById("btnOut").style.display = "inline-block";
+    }
+
+    function logout() {
+      stopAuto("Signed out");
+
+      sessionStorage.removeItem("ld_access");
+      sessionStorage.removeItem("ld_verifier");
+      sessionStorage.removeItem("ld_state");
+
+      if (ws) {
+        try {
+          ws.close();
+        } catch (error) {}
+      }
+
+      location.href = REDIRECT_URI;
+    }
+
+    function redact(object) {
       try {
-        const tok = await exchangeCode(q.get("code"), q.get("state"));
-        sessionStorage.setItem("ld_access", tok.access_token);
-        sessionStorage.removeItem("ld_verifier");
-        history.replaceState({}, "", location.pathname || "/");
-        await startTradingSession(tok.access_token);
-      } catch (e) {
-        document.getElementById("bootMsg").textContent = "Token exchange failed: " + e.message;
+        return JSON.stringify(object)
+          .replace(
+            /"(access_token|token|otp|authorization|url)":"[^"]*"/gi,
+            '"$1":"***"'
+          )
+          .slice(0, 400);
+      } catch (error) {
+        return "";
       }
-      return;
     }
-    const saved = sessionStorage.getItem("ld_access");
-    if (saved) await startTradingSession(saved);
-  }
-  boot();
-</script>
+
+    async function apiJson(url, options) {
+      const response = await fetch(url, options);
+      const text = await response.text();
+
+      let data = {};
+
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (error) {
+        data = {
+          raw: text.slice(0, 160)
+        };
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          (data.message || data.error || "HTTP " + response.status) +
+          " " +
+          redact(data)
+        );
+      }
+
+      return data;
+    }
+
+    function populateMarketOptions() {
+      const selector = document.getElementById("symbol");
+      const currentSymbol = selector.value;
+
+      if (isHT() && previousMode !== "ht" && currentSymbol) {
+        savedGeneralSymbol = currentSymbol;
+      }
+
+      const markets = isHT()
+        ? HIGH_LOW_TICK_MARKETS
+        : ALL_MARKETS;
+
+      let targetSymbol;
+
+      if (isHT()) {
+        targetSymbol = markets.some(function (market) {
+          return market.symbol === currentSymbol;
+        })
+          ? currentSymbol
+          : "1HZ100V";
+      } else if (previousMode === "ht") {
+        targetSymbol = markets.some(function (market) {
+          return market.symbol === savedGeneralSymbol;
+        })
+          ? savedGeneralSymbol
+          : "R_10";
+      } else {
+        targetSymbol = markets.some(function (market) {
+          return market.symbol === currentSymbol;
+        })
+          ? currentSymbol
+          : "R_10";
+      }
+
+      selector.innerHTML = "";
+
+      markets.forEach(function (market) {
+        const option = document.createElement("option");
+        option.value = market.symbol;
+        option.textContent = market.label;
+        selector.appendChild(option);
+      });
+
+      selector.value = targetSymbol;
+      previousMode = mode();
+    }
+
+    function applyAccount(account) {
+      currency = account.currency || "USD";
+
+      const demo =
+        String(account.account_type || "").toLowerCase() === "demo";
+
+      document.getElementById("statusText").textContent =
+        (demo ? "Demo" : "Real") + " · " + account.account_id;
+
+      if (account.balance !== undefined && account.balance !== null) {
+        document.getElementById("balanceText").textContent =
+          Number(account.balance).toFixed(2) + " " + currency;
+      }
+    }
+
+    function relativeBarrier(value) {
+      let barrier = String(value || "").trim();
+
+      if (!barrier) {
+        return null;
+      }
+
+      if (
+        barrier.charAt(0) !== "+" &&
+        barrier.charAt(0) !== "-"
+      ) {
+        barrier = "+" + barrier;
+      }
+
+      if (!/^[+-]\d+(\.\d+)?$/.test(barrier)) {
+        return null;
+      }
+
+      return barrier;
+    }
+
+    function contractParameters(contractType, amount, barrier) {
+      const parameters = {
+        amount: amount,
+        basis: "stake",
+        contract_type: contractType,
+        currency: currency,
+        duration: parseInt(
+          document.getElementById("ticks").value,
+          10
+        ),
+        duration_unit: "t",
+        underlying_symbol:
+          document.getElementById("symbol").value
+      };
+
+      if (isHL() && barrier) {
+        parameters.barrier = barrier;
+      }
+
+      if (isHT()) {
+        parameters.duration = 5;
+        parameters.selected_tick = parseInt(
+          document.getElementById("selectedTick").value,
+          10
+        );
+      }
+
+      return parameters;
+    }
+
+    function wsSend(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        return null;
+      }
+
+      payload.req_id = reqSeq++;
+      ws.send(JSON.stringify(payload));
+
+      return payload.req_id;
+    }
+
+    function clampTicks(minimum, maximum, fallback) {
+      const ticks = document.getElementById("ticks");
+
+      ticks.min = minimum;
+      ticks.max = maximum;
+
+      let value = parseInt(ticks.value, 10);
+
+      if (
+        Number.isNaN(value) ||
+        value < minimum ||
+        value > maximum
+      ) {
+        ticks.value = fallback;
+      }
+
+      ticks.disabled =
+        controlsLocked || minimum === maximum;
+    }
+
+    function clearQuotes(message) {
+      document.getElementById("higherProposal").textContent =
+        message || "Refreshing quote…";
+
+      document.getElementById("lowerProposal").textContent =
+        message || "Refreshing quote…";
+    }
+
+    function setTradeControlsLocked(locked) {
+      controlsLocked = locked;
+
+      [
+        "accountSelector",
+        "symbol",
+        "mode",
+        "selectedTick",
+        "higherBarrier",
+        "lowerBarrier",
+        "higherStake",
+        "lowerStake",
+        "tp",
+        "sl"
+      ].forEach(function (id) {
+        const element = document.getElementById(id);
+
+        if (element) {
+          element.disabled = locked;
+        }
+      });
+
+      const ticks = document.getElementById("ticks");
+
+      if (ticks) {
+        ticks.disabled = locked || isHT();
+      }
+    }
+
+    function onModeChange() {
+      const warning = document.getElementById("modeWarn");
+      const tickPredictionWrap =
+        document.getElementById("tickPredictionWrap");
+
+      document.getElementById("hiBarWrap").style.display =
+        isHL() ? "block" : "none";
+
+      document.getElementById("loBarWrap").style.display =
+        isHL() ? "block" : "none";
+
+      tickPredictionWrap.style.display =
+        isHT() ? "block" : "none";
+
+      populateMarketOptions();
+
+      if (isHT()) {
+        document.getElementById("hiTitle").textContent =
+          "High Tick";
+
+        document.getElementById("loTitle").textContent =
+          "Low Tick";
+
+        document.getElementById("durLabel").textContent =
+          "Duration — fixed at 5 ticks";
+
+        clampTicks(5, 5, 5);
+
+        warning.textContent =
+          "High Tick and Low Tick use one shared Tick Prediction from 1 to 5. " +
+          "The same selected position is used for both contracts. " +
+          "If that position is neither the highest nor the lowest of the five ticks, both contracts lose.";
+      } else if (isOD()) {
+        document.getElementById("hiTitle").textContent =
+          "Only Ups";
+
+        document.getElementById("loTitle").textContent =
+          "Only Downs";
+
+        document.getElementById("durLabel").textContent =
+          "Run length — 2 to 5 ticks";
+
+        clampTicks(2, 5, 5);
+
+        warning.textContent =
+          "Only Ups and Only Downs require every tick in the run to move in the selected direction. A mixed path can lose both contracts.";
+      } else if (isHL()) {
+        document.getElementById("hiTitle").textContent =
+          "Higher";
+
+        document.getElementById("loTitle").textContent =
+          "Lower";
+
+        document.getElementById("durLabel").textContent =
+          "Duration — 5 to 10 ticks";
+
+        clampTicks(5, 10, 5);
+
+        warning.textContent =
+          "Higher/Lower uses HIGHER and LOWER contracts with relative barriers. Hedging both sides does not guarantee profit.";
+      } else {
+        document.getElementById("hiTitle").textContent =
+          "Rise";
+
+        document.getElementById("loTitle").textContent =
+          "Fall";
+
+        document.getElementById("durLabel").textContent =
+          "Duration — 1 to 6 ticks";
+
+        clampTicks(1, 6, 5);
+
+        warning.textContent =
+          "Rise/Fall uses CALL and PUT contracts with no barrier. Hedging both sides does not guarantee profit.";
+      }
+
+      clearQuotes("Waiting for market tick…");
+      setTradeControlsLocked(controlsLocked);
+
+      if (authorized && ws && ws.readyState === WebSocket.OPEN) {
+        onMarketChange();
+      }
+    }
+
+    async function loadAccountsAndConnect() {
+      log("GET /proxy/accounts …");
+
+      const data = await apiJson("/proxy/accounts", {
+        headers: authHeaders()
+      });
+
+      const accounts = data && data.data ? data.data : [];
+
+      if (!Array.isArray(accounts) || accounts.length === 0) {
+        log("No accounts: " + redact(data), "bad");
+        return;
+      }
+
+      accountList = accounts;
+
+      const selector =
+        document.getElementById("accountSelector");
+
+      selector.innerHTML = "";
+
+      accounts.forEach(function (account, index) {
+        const option = document.createElement("option");
+
+        const demo =
+          String(account.account_type || "").toLowerCase() ===
+          "demo";
+
+        option.value = String(index);
+        option.textContent =
+          (demo ? "Demo " : "Real ") +
+          account.account_id +
+          " (" +
+          (account.currency || "") +
+          ")";
+
+        selector.appendChild(option);
+      });
+
+      log("Accounts loaded: " + accounts.length, "ok");
+
+      await connectSelectedAccount();
+    }
+
+    async function connectSelectedAccount() {
+      if (opening) {
+        return;
+      }
+
+      if (currentRound) {
+        alert("Wait until the active round settles.");
+        return;
+      }
+
+      opening = true;
+
+      try {
+        const selectedIndex =
+          parseInt(
+            document.getElementById("accountSelector").value,
+            10
+          ) || 0;
+
+        const account = accountList[selectedIndex];
+        const accountId = account && account.account_id;
+
+        if (!accountId) {
+          log("No account_id", "bad");
+          return;
+        }
+
+        applyAccount(account);
+
+        log("POST OTP for " + accountId + " …");
+
+        const otpData = await apiJson(
+          "/proxy/accounts/" +
+          encodeURIComponent(accountId) +
+          "/otp",
+          {
+            method: "POST",
+            headers: authHeaders(),
+            body: "{}"
+          }
+        );
+
+        const wsUrl =
+          otpData &&
+          otpData.data &&
+          otpData.data.url;
+
+        if (
+          !wsUrl ||
+          String(wsUrl).indexOf("wss://") !== 0
+        ) {
+          log("OTP had no data.url: " + redact(otpData), "bad");
+          return;
+        }
+
+        log("OTP ok. Opening trading socket…", "ok");
+        openReturnedSocket(wsUrl);
+      } finally {
+        opening = false;
+      }
+    }
+
+    function switchAccount() {
+      stopAuto("Auto stopped for account change");
+
+      connectSelectedAccount().catch(function (error) {
+        log(error.message, "bad");
+      });
+    }
+
+    function openReturnedSocket(wsUrl) {
+      if (ws) {
+        try {
+          ws.onclose = null;
+          ws.close();
+        } catch (error) {}
+      }
+
+      authorized = false;
+      gotTick = false;
+      tickSubscriptionId = null;
+
+      document.getElementById("hedgeBtn").disabled = true;
+
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = function () {
+        authorized = true;
+
+        document.getElementById("hedgeBtn").disabled = false;
+
+        log("Socket open (OTP)", "ok");
+
+        const selectedIndex =
+          parseInt(
+            document.getElementById("accountSelector").value,
+            10
+          ) || 0;
+
+        if (accountList[selectedIndex]) {
+          applyAccount(accountList[selectedIndex]);
+        }
+
+        onModeChange();
+      };
+
+      ws.onmessage = function (event) {
+        let data;
+
+        try {
+          data = JSON.parse(event.data);
+        } catch (error) {
+          return;
+        }
+
+        if (data.error) {
+          handleSocketError(data);
+          return;
+        }
+
+        if (
+          data.tick &&
+          data.tick.quote !== undefined &&
+          data.tick.quote !== null
+        ) {
+          document.getElementById("livePrice").textContent =
+            data.tick.quote;
+
+          if (
+            data.subscription &&
+            data.subscription.id
+          ) {
+            tickSubscriptionId = data.subscription.id;
+          }
+
+          if (!gotTick) {
+            gotTick = true;
+            requestProposals();
+          }
+        }
+
+        if (
+          data.proposal &&
+          data.proposal.payout !== undefined &&
+          data.proposal.payout !== null
+        ) {
+          handleProposal(data);
+        }
+
+        if (data.buy) {
+          handleBuySuccess(data);
+        }
+
+        if (
+          data.proposal_open_contract &&
+          data.proposal_open_contract.is_sold
+        ) {
+          handleSettlement(data.proposal_open_contract);
+        }
+      };
+
+      ws.onclose = function (event) {
+        authorized = false;
+        gotTick = false;
+
+        document.getElementById("hedgeBtn").disabled = true;
+
+        if (currentRound && currentRound.timer) {
+          clearTimeout(currentRound.timer);
+        }
+
+        currentRound = null;
+
+        stopAuto("Auto stopped: socket closed");
+        setTradeControlsLocked(false);
+
+        log("WS closed code " + event.code, "bad");
+
+        if (
+          event.code === 1006 &&
+          accessToken &&
+          accountList.length
+        ) {
+          setTimeout(function () {
+            connectSelectedAccount().catch(function (error) {
+              log(error.message, "bad");
+            });
+          }, 5000);
+        }
+      };
+    }
+
+    function onMarketChange() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+
+      if (!isHT()) {
+        savedGeneralSymbol =
+          document.getElementById("symbol").value;
+      }
+
+      gotTick = false;
+      clearQuotes("Waiting for market tick…");
+
+      document.getElementById("livePrice").textContent = "…";
+
+      if (tickSubscriptionId) {
+        wsSend({
+          forget: tickSubscriptionId
+        });
+
+        tickSubscriptionId = null;
+      }
+
+      wsSend({
+        ticks: document.getElementById("symbol").value,
+        subscribe: 1
+      });
+    }
+
+    function requestProposals() {
+      if (
+        !authorized ||
+        !ws ||
+        ws.readyState !== WebSocket.OPEN ||
+        !gotTick ||
+        controlsLocked
+      ) {
+        return;
+      }
+
+      clearTimeout(propTimer);
+      clearQuotes("Refreshing quote…");
+
+      propTimer = setTimeout(function () {
+        const contractSides = sides();
+
+        const higherStake =
+          parseFloat(
+            document.getElementById("higherStake").value
+          );
+
+        const lowerStake =
+          parseFloat(
+            document.getElementById("lowerStake").value
+          );
+
+        const tickDuration =
+          parseInt(
+            document.getElementById("ticks").value,
+            10
+          );
+
+        const minimum =
+          parseInt(
+            document.getElementById("ticks").min,
+            10
+          );
+
+        const maximum =
+          parseInt(
+            document.getElementById("ticks").max,
+            10
+          );
+
+        if (
+          tickDuration < minimum ||
+          tickDuration > maximum
+        ) {
+          clearQuotes("Invalid duration");
+          return;
+        }
+
+        const higherBarrier = isHL()
+          ? relativeBarrier(
+              document.getElementById("higherBarrier").value
+            )
+          : null;
+
+        const lowerBarrier = isHL()
+          ? relativeBarrier(
+              document.getElementById("lowerBarrier").value
+            )
+          : null;
+
+        if (isHL() && (!higherBarrier || !lowerBarrier)) {
+          clearQuotes("Invalid relative barrier");
+          return;
+        }
+
+        if (higherStake >= 0.35) {
+          const request = Object.assign(
+            { proposal: 1 },
+            contractParameters(
+              contractSides.up,
+              higherStake,
+              higherBarrier
+            )
+          );
+
+          const requestId = wsSend(request);
+
+          if (requestId !== null) {
+            proposalMeta.set(requestId, {
+              side: "up",
+              contractType: contractSides.up
+            });
+          }
+        }
+
+        if (lowerStake >= 0.35) {
+          const request = Object.assign(
+            { proposal: 1 },
+            contractParameters(
+              contractSides.down,
+              lowerStake,
+              lowerBarrier
+            )
+          );
+
+          const requestId = wsSend(request);
+
+          if (requestId !== null) {
+            proposalMeta.set(requestId, {
+              side: "down",
+              contractType: contractSides.down
+            });
+          }
+        }
+      }, 250);
+    }
+
+    function handleProposal(data) {
+      const proposal = data.proposal;
+      const meta = proposalMeta.get(data.req_id);
+
+      if (data.req_id !== undefined) {
+        proposalMeta.delete(data.req_id);
+      }
+
+      const echo = data.echo_req || {};
+      const contractType =
+        (meta && meta.contractType) ||
+        echo.contract_type ||
+        proposal.contract_type ||
+        "";
+
+      const side =
+        (meta && meta.side) ||
+        (isDownType(contractType) ? "down" : "up");
+
+      const payout = Number(proposal.payout) || 0;
+      const askPrice =
+        Number(proposal.ask_price || proposal.price) || 0;
+
+      const netProfit = payout - askPrice;
+
+      let extra = "";
+
+      if (isHT()) {
+        extra =
+          " · Tick " +
+          document.getElementById("selectedTick").value;
+      }
+
+      const text =
+        "Payout $" +
+        payout.toFixed(2) +
+        " · Net +$" +
+        netProfit.toFixed(2) +
+        extra;
+
+      document.getElementById(
+        side === "down"
+          ? "lowerProposal"
+          : "higherProposal"
+      ).textContent = text;
+    }
+
+    function handleSocketError(data) {
+      const error = data.error || {};
+      const message =
+        error.message ||
+        error.code ||
+        "Unknown socket error";
+
+      const details = error.details
+        ? " " + redact(error.details)
+        : "";
+
+      log(message + details, "bad");
+
+      const echo = data.echo_req || {};
+
+      if (
+        Object.prototype.hasOwnProperty.call(echo, "proposal")
+      ) {
+        const meta = proposalMeta.get(data.req_id);
+
+        if (meta) {
+          document.getElementById(
+            meta.side === "down"
+              ? "lowerProposal"
+              : "higherProposal"
+          ).textContent = "Quote error: " + message;
+
+          proposalMeta.delete(data.req_id);
+        }
+
+        if (autoOn) {
+          stopAuto("Auto stopped: quote error");
+        }
+
+        return;
+      }
+
+      if (
+        Object.prototype.hasOwnProperty.call(echo, "buy")
+      ) {
+        handleBuyFailure(data.req_id, message);
+      }
+    }
+
+    function handleBuySuccess(data) {
+      const buy = data.buy || {};
+      const contractId = buy.contract_id;
+
+      log(
+        "Order " +
+        (contractId || "") +
+        " stake $" +
+        (buy.buy_price || ""),
+        "info"
+      );
+
+      if (!contractId) {
+        handleBuyFailure(
+          data.req_id,
+          "Buy response had no contract_id"
+        );
+
+        return;
+      }
+
+      knownContracts.add(String(contractId));
+
+      if (currentRound) {
+        if (
+          !currentRound.handledBuyRequests.has(data.req_id)
+        ) {
+          currentRound.handledBuyRequests.add(data.req_id);
+          currentRound.buyReplies += 1;
+          currentRound.contractIds.add(String(contractId));
+        }
+      }
+
+      wsSend({
+        proposal_open_contract: 1,
+        contract_id: contractId,
+        subscribe: 1
+      });
+
+      maybeFinishRound();
+    }
+
+    function handleBuyFailure(requestId, message) {
+      if (!currentRound) {
+        return;
+      }
+
+      if (
+        currentRound.handledBuyRequests.has(requestId)
+      ) {
+        return;
+      }
+
+      currentRound.handledBuyRequests.add(requestId);
+      currentRound.buyReplies += 1;
+      currentRound.failedBuys += 1;
+
+      log("Buy failed: " + message, "bad");
+
+      stopAuto("Auto stopped: one or more legs failed");
+      maybeFinishRound();
+    }
+
+    function handleSettlement(contract) {
+      const contractId = String(
+        contract.contract_id || ""
+      );
+
+      if (!contractId) {
+        return;
+      }
+
+      if (settledContracts.has(contractId)) {
+        return;
+      }
+
+      if (!knownContracts.has(contractId)) {
+        return;
+      }
+
+      settledContracts.add(contractId);
+
+      const contractType = contract.contract_type || "";
+      const side = isUpType(contractType) ? "UP" : "DOWN";
+      const profit = Number(contract.profit) || 0;
+
+      if (profit > 0) {
+        log(
+          side + " win +$" + profit.toFixed(2),
+          "ok"
+        );
+      } else {
+        log(
+          side + " loss $" + profit.toFixed(2),
+          "bad"
+        );
+      }
+
+      sessionNet += profit;
+
+      if (profit > 0) {
+        sessionWin += profit;
+      } else {
+        sessionLoss += Math.abs(profit);
+      }
+
+      updateTally();
+
+      if (
+        currentRound &&
+        currentRound.contractIds.has(contractId)
+      ) {
+        currentRound.settledIds.add(contractId);
+      }
+
+      maybeFinishRound();
+    }
+
+    function executeHedge(fromAuto) {
+      if (!authorized || currentRound) {
+        return;
+      }
+
+      const higherQuote =
+        document.getElementById("higherProposal").textContent;
+
+      const lowerQuote =
+        document.getElementById("lowerProposal").textContent;
+
+      if (
+        higherQuote.indexOf("Payout") < 0 ||
+        lowerQuote.indexOf("Payout") < 0
+      ) {
+        if (fromAuto) {
+          stopAuto("Auto stopped: live quotes unavailable");
+        } else {
+          alert("Wait until both boxes show Payout.");
+        }
+
+        return;
+      }
+
+      const contractSides = sides();
+
+      const higherStake =
+        parseFloat(
+          document.getElementById("higherStake").value
+        );
+
+      const lowerStake =
+        parseFloat(
+          document.getElementById("lowerStake").value
+        );
+
+      if (
+        !Number.isFinite(higherStake) ||
+        !Number.isFinite(lowerStake) ||
+        higherStake < 0.35 ||
+        lowerStake < 0.35
+      ) {
+        alert("Each stake must be at least $0.35.");
+        return;
+      }
+
+      const higherBarrier = isHL()
+        ? relativeBarrier(
+            document.getElementById("higherBarrier").value
+          )
+        : null;
+
+      const lowerBarrier = isHL()
+        ? relativeBarrier(
+            document.getElementById("lowerBarrier").value
+          )
+        : null;
+
+      if (isHL() && (!higherBarrier || !lowerBarrier)) {
+        alert("Enter valid relative barriers.");
+        return;
+      }
+
+      currentRound = {
+        fromAuto: Boolean(fromAuto),
+        buyReplies: 0,
+        failedBuys: 0,
+        contractIds: new Set(),
+        settledIds: new Set(),
+        handledBuyRequests: new Set(),
+        timer: null
+      };
+
+      setTradeControlsLocked(true);
+
+      document.getElementById("hedgeBtn").disabled = true;
+
+      let description =
+        contractSides.up + " + " + contractSides.down;
+
+      if (isHT()) {
+        description +=
+          " · prediction Tick " +
+          document.getElementById("selectedTick").value;
+      }
+
+      log("Sending " + description, "info");
+
+      const upRequestId = wsSend({
+        buy: "1",
+        price: higherStake,
+        parameters: contractParameters(
+          contractSides.up,
+          higherStake,
+          higherBarrier
+        )
+      });
+
+      const downRequestId = wsSend({
+        buy: "1",
+        price: lowerStake,
+        parameters: contractParameters(
+          contractSides.down,
+          lowerStake,
+          lowerBarrier
+        )
+      });
+
+      if (upRequestId === null) {
+        handleBuyFailure(
+          "up-unsent",
+          "Socket unavailable"
+        );
+      }
+
+      if (downRequestId === null) {
+        handleBuyFailure(
+          "down-unsent",
+          "Socket unavailable"
+        );
+      }
+
+      currentRound.timer = setTimeout(function () {
+        if (!currentRound) {
+          return;
+        }
+
+        log(
+          "Round timed out before both contracts settled.",
+          "bad"
+        );
+
+        currentRound = null;
+        stopAuto("Auto stopped: round timeout");
+        setTradeControlsLocked(false);
+
+        document.getElementById("hedgeBtn").disabled =
+          !authorized;
+      }, 90000);
+    }
+
+    function maybeFinishRound() {
+      if (!currentRound) {
+        return;
+      }
+
+      if (currentRound.buyReplies < 2) {
+        return;
+      }
+
+      if (
+        currentRound.settledIds.size <
+        currentRound.contractIds.size
+      ) {
+        return;
+      }
+
+      const finishedRound = currentRound;
+
+      if (finishedRound.timer) {
+        clearTimeout(finishedRound.timer);
+      }
+
+      currentRound = null;
+
+      if (finishedRound.failedBuys > 0) {
+        stopAuto("Auto stopped: incomplete hedge");
+        setTradeControlsLocked(false);
+
+        document.getElementById("hedgeBtn").disabled =
+          !authorized;
+
+        return;
+      }
+
+      if (checkStops()) {
+        return;
+      }
+
+      if (autoOn && finishedRound.fromAuto && authorized) {
+        document.getElementById("autoStatus").textContent =
+          "Round closed. Preparing next round…";
+
+        nextRoundTimer = setTimeout(function () {
+          executeHedge(true);
+        }, 800);
+
+        return;
+      }
+
+      setTradeControlsLocked(false);
+
+      document.getElementById("hedgeBtn").disabled =
+        !authorized;
+    }
+
+    function updateTally() {
+      document.getElementById("tallyWin").textContent =
+        "$" + sessionWin.toFixed(2);
+
+      document.getElementById("tallyLoss").textContent =
+        "$" + sessionLoss.toFixed(2);
+
+      const netElement =
+        document.getElementById("tallyNet");
+
+      netElement.textContent =
+        (sessionNet >= 0 ? "+" : "") +
+        "$" +
+        sessionNet.toFixed(2);
+
+      netElement.style.color =
+        sessionNet >= 0
+          ? "var(--up)"
+          : "var(--down)";
+    }
+
+    function resetTally() {
+      if (currentRound) {
+        alert(
+          "Wait until the active round settles before resetting."
+        );
+
+        return;
+      }
+
+      if (autoOn) {
+        stopAuto("Auto stopped for tally reset");
+      }
+
+      sessionWin = 0;
+      sessionLoss = 0;
+      sessionNet = 0;
+
+      updateTally();
+      setTradeControlsLocked(false);
+
+      document.getElementById("hedgeBtn").disabled =
+        !authorized;
+
+      log(
+        "Tally reset. You can Launch once or Start auto again.",
+        "info"
+      );
+    }
+
+    function checkStops() {
+      const target =
+        parseFloat(document.getElementById("tp").value) || 0;
+
+      const stopLoss =
+        parseFloat(document.getElementById("sl").value) || 0;
+
+      if (target > 0 && sessionNet >= target) {
+        const message =
+          "Target profit hit: $" + sessionNet.toFixed(2);
+
+        stopAuto(message);
+        alert(message);
+
+        return true;
+      }
+
+      if (stopLoss > 0 && sessionNet <= -stopLoss) {
+        const message =
+          "Stop loss reached: $" + sessionNet.toFixed(2);
+
+        stopAuto(message);
+        alert(message);
+
+        return true;
+      }
+
+      return false;
+    }
+
+    function startAuto() {
+      if (!authorized || currentRound) {
+        return;
+      }
+
+      if (
+        document.getElementById(
+          "higherProposal"
+        ).textContent.indexOf("Payout") < 0 ||
+        document.getElementById(
+          "lowerProposal"
+        ).textContent.indexOf("Payout") < 0
+      ) {
+        alert("Wait until both boxes show Payout.");
+        return;
+      }
+
+      const target =
+        parseFloat(document.getElementById("tp").value) || 0;
+
+      const stopLoss =
+        parseFloat(document.getElementById("sl").value) || 0;
+
+      if (
+        (target > 0 && sessionNet >= target) ||
+        (stopLoss > 0 && sessionNet <= -stopLoss)
+      ) {
+        alert(
+          "Reset the tally before starting a new auto session."
+        );
+
+        return;
+      }
+
+      if (nextRoundTimer) {
+        clearTimeout(nextRoundTimer);
+        nextRoundTimer = null;
+      }
+
+      autoOn = true;
+
+      document.getElementById("btnAuto").disabled = true;
+      document.getElementById("btnStop").disabled = false;
+      document.getElementById("autoStatus").textContent =
+        "Auto is running.";
+
+      setTradeControlsLocked(true);
+
+      log(
+        "Auto started. This does not guarantee profit.",
+        "info"
+      );
+
+      executeHedge(true);
+    }
+
+    function stopAuto(reason) {
+      autoOn = false;
+
+      if (nextRoundTimer) {
+        clearTimeout(nextRoundTimer);
+        nextRoundTimer = null;
+      }
+
+      const startButton =
+        document.getElementById("btnAuto");
+
+      const stopButton =
+        document.getElementById("btnStop");
+
+      const autoStatus =
+        document.getElementById("autoStatus");
+
+      if (startButton) {
+        startButton.disabled = false;
+      }
+
+      if (stopButton) {
+        stopButton.disabled = true;
+      }
+
+      if (autoStatus) {
+        autoStatus.textContent =
+          reason || "Auto is stopped.";
+      }
+
+      if (!currentRound) {
+        setTradeControlsLocked(false);
+
+        const hedgeButton =
+          document.getElementById("hedgeBtn");
+
+        if (hedgeButton) {
+          hedgeButton.disabled = !authorized;
+        }
+      }
+
+      if (reason) {
+        log(
+          reason,
+          /target profit/i.test(reason) ? "ok" : "bad"
+        );
+      }
+    }
+
+    async function startTradingSession(token) {
+      accessToken = token;
+      showDesk();
+      populateMarketOptions();
+      updateTally();
+
+      try {
+        await loadAccountsAndConnect();
+      } catch (error) {
+        log(error.message, "bad");
+      }
+    }
+
+    async function boot() {
+      populateMarketOptions();
+
+      const query = new URLSearchParams(location.search);
+      const oauthError = query.get("error");
+      const code = query.get("code");
+      const state = query.get("state");
+
+      if (oauthError) {
+        document.getElementById("bootMsg").textContent =
+          "OAuth error: " +
+          oauthError +
+          " " +
+          (query.get("error_description") || "");
+
+        return;
+      }
+
+      if (code) {
+        document.getElementById("bootMsg").textContent =
+          "Exchanging token…";
+
+        try {
+          const tokenData = await exchangeCode(code, state);
+
+          sessionStorage.setItem(
+            "ld_access",
+            tokenData.access_token
+          );
+
+          sessionStorage.removeItem("ld_verifier");
+
+          history.replaceState(
+            {},
+            "",
+            location.pathname || "/"
+          );
+
+          await startTradingSession(
+            tokenData.access_token
+          );
+        } catch (error) {
+          document.getElementById("bootMsg").textContent =
+            "Token exchange failed: " + error.message;
+        }
+
+        return;
+      }
+
+      const savedToken =
+        sessionStorage.getItem("ld_access");
+
+      if (savedToken) {
+        await startTradingSession(savedToken);
+      }
+    }
+
+    boot();
+  </script>
 </body>
 </html>
