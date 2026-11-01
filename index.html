@@ -4534,5 +4534,200 @@
   );
 })();
 </script>
+<!-- LIGHTDOLLAR UNDER 4 / OVER 5 MODE -->
+<script>
+(function () {
+  "use strict";
+
+  if (window.__LIGHTDOLLAR_UNDER4_OVER5__) {
+    return;
+  }
+
+  window.__LIGHTDOLLAR_UNDER4_OVER5__ = true;
+
+  const modeSelector = document.getElementById("mode");
+  const existingDigitOption =
+    modeSelector.querySelector('option[value="du"]');
+
+  if (!modeSelector.querySelector('option[value="du45"]')) {
+    const option = document.createElement("option");
+
+    option.value = "du45";
+    option.textContent = "Digit Under 4 / Over 5";
+
+    if (existingDigitOption) {
+      existingDigitOption.insertAdjacentElement(
+        "afterend",
+        option
+      );
+    } else {
+      modeSelector.appendChild(option);
+    }
+  }
+
+  const originalSides = window.sides;
+  const originalContractParameters =
+    window.contractParameters;
+  const originalOnModeChange = window.onModeChange;
+  const originalSettlementLabel =
+    window.settlementLabel;
+
+  window.isDU45 = function () {
+    return window.mode() === "du45";
+  };
+
+  window.sides = function () {
+    if (window.isDU45()) {
+      return {
+        up: "DIGITOVER",
+        down: "DIGITUNDER"
+      };
+    }
+
+    return originalSides();
+  };
+
+  window.contractParameters = function (
+    contractType,
+    amount,
+    barrier
+  ) {
+    const parameters = originalContractParameters(
+      contractType,
+      amount,
+      barrier
+    );
+
+    if (window.isDU45()) {
+      parameters.duration = parseInt(
+        document.getElementById("ticks").value,
+        10
+      );
+
+      parameters.duration_unit = "t";
+
+      parameters.barrier =
+        contractType === "DIGITOVER"
+          ? "5"
+          : "4";
+    }
+
+    return parameters;
+  };
+
+  window.settlementLabel = function (contractType) {
+    if (window.isDU45()) {
+      if (contractType === "DIGITOVER") {
+        return "OVER 5";
+      }
+
+      if (contractType === "DIGITUNDER") {
+        return "UNDER 4";
+      }
+    }
+
+    return originalSettlementLabel(contractType);
+  };
+
+  function configureDigitPanel(isNewMode) {
+    const panel =
+      document.getElementById("digitPredictionWrap");
+
+    if (!panel) {
+      return;
+    }
+
+    const label = panel.querySelector("label");
+    const input = panel.querySelector("input");
+    const note = panel.querySelector(".note");
+
+    if (isNewMode) {
+      label.textContent = "Digit barriers";
+
+      input.value = "Under 4 / Over 5";
+      input.readOnly = true;
+
+      note.textContent =
+        "Under 4 wins on digits 0–3. " +
+        "Over 5 wins on digits 6–9. " +
+        "If the final digit is 4 or 5, both contracts lose.";
+    } else {
+      label.textContent = "Shared digit barrier";
+
+      input.value = "4";
+      input.readOnly = true;
+
+      note.textContent =
+        "Over 4 wins on final digits 5–9. " +
+        "Under 4 wins on final digits 0–3. " +
+        "If the final digit is 4, both contracts lose.";
+    }
+  }
+
+  window.onModeChange = function () {
+    if (!window.isDU45()) {
+      configureDigitPanel(false);
+      originalOnModeChange();
+      return;
+    }
+
+    document.getElementById(
+      "hiBarWrap"
+    ).style.display = "none";
+
+    document.getElementById(
+      "loBarWrap"
+    ).style.display = "none";
+
+    document.getElementById(
+      "tickPredictionWrap"
+    ).style.display = "none";
+
+    document.getElementById(
+      "digitPredictionWrap"
+    ).style.display = "block";
+
+    window.populateMarketOptions();
+
+    document.getElementById(
+      "hiTitle"
+    ).textContent = "Digit Over 5";
+
+    document.getElementById(
+      "loTitle"
+    ).textContent = "Digit Under 4";
+
+    document.getElementById(
+      "durLabel"
+    ).textContent = "Duration — 1 to 10 ticks";
+
+    window.clampTicks(1, 10, 1);
+
+    document.getElementById(
+      "modeWarn"
+    ).textContent =
+      "Digit Over 5 wins on final digits 6–9. " +
+      "Digit Under 4 wins on final digits 0–3. " +
+      "If the final digit is 4 or 5, both contracts lose. " +
+      "This hedge does not guarantee profit.";
+
+    configureDigitPanel(true);
+
+    window.clearQuotes("Waiting for market tick…");
+
+    window.setTradeControlsLocked(
+      controlsLocked
+    );
+
+    if (
+      authorized &&
+      ws &&
+      ws.readyState === WebSocket.OPEN
+    ) {
+      window.onMarketChange();
+    }
+  };
+})();
+</script>
 </body>
 </html>
