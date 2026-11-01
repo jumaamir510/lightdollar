@@ -4920,5 +4920,112 @@
   updateAllowEqualsDisplay();
 })();
 </script>
+<!-- FIX: RISE/FALL ALLOW EQUALS USES CALLE / PUTE -->
+<script>
+(function () {
+  "use strict";
+
+  if (window.__LIGHTDOLLAR_ALLOW_EQUALS_V2__) {
+    return;
+  }
+
+  window.__LIGHTDOLLAR_ALLOW_EQUALS_V2__ = true;
+
+  const allowEqualsCheckbox =
+    document.getElementById("allowEquals");
+
+  if (!allowEqualsCheckbox) {
+    console.error("Allow Equals checkbox was not found.");
+    return;
+  }
+
+  const previousSides =
+    window.sides;
+
+  const previousContractParameters =
+    window.contractParameters;
+
+  const previousSettlementLabel =
+    window.settlementLabel;
+
+  /*
+   * Rise/Fall contract types:
+   * CALL  = Rise
+   * PUT   = Fall
+   * CALLE = Rise or Equal
+   * PUTE  = Fall or Equal
+   */
+  window.sides = function () {
+    const riseFallSelected =
+      window.mode() === "rf";
+
+    if (
+      riseFallSelected &&
+      allowEqualsCheckbox.checked
+    ) {
+      return {
+        up: "CALLE",
+        down: "PUTE"
+      };
+    }
+
+    return previousSides.apply(
+      this,
+      arguments
+    );
+  };
+
+  /*
+   * Remove the invalid allow_equals field left by
+   * the previous implementation.
+   */
+  window.contractParameters = function (
+    contractType,
+    amount,
+    barrier
+  ) {
+    const parameters =
+      previousContractParameters.apply(
+        this,
+        arguments
+      );
+
+    delete parameters.allow_equals;
+
+    return parameters;
+  };
+
+  /*
+   * Correct labels in the settlement log.
+   */
+  window.settlementLabel = function (
+    contractType
+  ) {
+    if (contractType === "CALLE") {
+      return "RISE OR EQUAL";
+    }
+
+    if (contractType === "PUTE") {
+      return "FALL OR EQUAL";
+    }
+
+    return previousSettlementLabel.apply(
+      this,
+      arguments
+    );
+  };
+
+  /*
+   * Refresh both quotes immediately after this fix loads.
+   */
+  if (
+    window.mode() === "rf" &&
+    typeof window.requestProposals === "function"
+  ) {
+    window.clearQuotes("Refreshing quote…");
+    window.requestProposals();
+  }
+})();
+</script>
 </body>
 </html>
