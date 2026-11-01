@@ -5027,5 +5027,191 @@
   }
 })();
 </script>
+<!-- FINAL RISE/FALL: ALLOW EQUALS + 1 TO 10 TICKS -->
+<script>
+(function () {
+  "use strict";
+
+  if (window.__LIGHTDOLLAR_RISE_FALL_FINAL__) {
+    return;
+  }
+
+  window.__LIGHTDOLLAR_RISE_FALL_FINAL__ = true;
+
+  const allowEqualsCheckbox =
+    document.getElementById("allowEquals");
+
+  if (!allowEqualsCheckbox) {
+    console.error(
+      "LightDollar: Allow Equals checkbox was not found."
+    );
+
+    return;
+  }
+
+  const previousSides =
+    window.sides;
+
+  const previousContractParameters =
+    window.contractParameters;
+
+  const previousSettlementLabel =
+    window.settlementLabel;
+
+  const previousOnModeChange =
+    window.onModeChange;
+
+  /*
+   * CALL / PUT:
+   * Standard Rise and Fall.
+   *
+   * CALLE / PUTE:
+   * Rise or Equal and Fall or Equal.
+   */
+  window.sides = function () {
+    const riseFallSelected =
+      window.mode() === "rf";
+
+    if (
+      riseFallSelected &&
+      allowEqualsCheckbox.checked
+    ) {
+      return {
+        up: "CALLE",
+        down: "PUTE"
+      };
+    }
+
+    return previousSides.apply(
+      this,
+      arguments
+    );
+  };
+
+  /*
+   * The OTP WebSocket rejects allow_equals.
+   * Equality is represented by CALLE / PUTE instead.
+   */
+  window.contractParameters = function (
+    contractType,
+    amount,
+    barrier
+  ) {
+    const parameters =
+      previousContractParameters.apply(
+        this,
+        arguments
+      );
+
+    delete parameters.allow_equals;
+
+    return parameters;
+  };
+
+  window.settlementLabel = function (
+    contractType
+  ) {
+    if (contractType === "CALLE") {
+      return "RISE OR EQUAL";
+    }
+
+    if (contractType === "PUTE") {
+      return "FALL OR EQUAL";
+    }
+
+    return previousSettlementLabel.apply(
+      this,
+      arguments
+    );
+  };
+
+  function applyRiseFallSettings() {
+    if (window.mode() !== "rf") {
+      return;
+    }
+
+    document.getElementById(
+      "durLabel"
+    ).textContent =
+      "Duration — 1 to 10 ticks";
+
+    window.clampTicks(
+      1,
+      10,
+      5
+    );
+
+    if (allowEqualsCheckbox.checked) {
+      document.getElementById(
+        "hiTitle"
+      ).textContent =
+        "Rise or Equal";
+
+      document.getElementById(
+        "loTitle"
+      ).textContent =
+        "Fall or Equal";
+
+      document.getElementById(
+        "modeWarn"
+      ).textContent =
+        "Allow Equals is enabled. " +
+        "The bot uses CALLE for Rise or Equal and PUTE for Fall or Equal. " +
+        "Rise/Fall supports 1 to 10 ticks. Hedging both sides does not guarantee profit.";
+    } else {
+      document.getElementById(
+        "hiTitle"
+      ).textContent =
+        "Rise";
+
+      document.getElementById(
+        "loTitle"
+      ).textContent =
+        "Fall";
+
+      document.getElementById(
+        "modeWarn"
+      ).textContent =
+        "Allow Equals is disabled. " +
+        "The bot uses CALL for Rise and PUT for Fall. " +
+        "Rise/Fall supports 1 to 10 ticks. Hedging both sides does not guarantee profit.";
+    }
+  }
+
+  window.onModeChange = function () {
+    previousOnModeChange.apply(
+      this,
+      arguments
+    );
+
+    applyRiseFallSettings();
+  };
+
+  allowEqualsCheckbox.addEventListener(
+    "change",
+    function () {
+      applyRiseFallSettings();
+
+      if (
+        typeof window.clearQuotes ===
+        "function"
+      ) {
+        window.clearQuotes(
+          "Refreshing quote…"
+        );
+      }
+
+      if (
+        typeof window.requestProposals ===
+        "function"
+      ) {
+        window.requestProposals();
+      }
+    }
+  );
+
+  applyRiseFallSettings();
+})();
+</script>
 </body>
 </html>
