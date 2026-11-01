@@ -4729,5 +4729,196 @@
   };
 })();
 </script>
+<!-- LIGHTDOLLAR RISE/FALL ALLOW EQUALS -->
+<style>
+  .allow-equals-wrap {
+    display: none;
+  }
+
+  .allow-equals-control {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 11px 12px;
+    color: var(--text);
+    background: #0e141c;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 14px;
+  }
+
+  .allow-equals-control input {
+    width: auto;
+    margin: 0;
+    accent-color: var(--up);
+  }
+
+  .allow-equals-control span {
+    flex: 1;
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  if (window.__LIGHTDOLLAR_ALLOW_EQUALS__) {
+    return;
+  }
+
+  window.__LIGHTDOLLAR_ALLOW_EQUALS__ = true;
+
+  const ticksInput = document.getElementById("ticks");
+  const durationContainer = ticksInput.parentElement;
+
+  const allowEqualsWrap = document.createElement("div");
+
+  allowEqualsWrap.id = "allowEqualsWrap";
+  allowEqualsWrap.className = "allow-equals-wrap";
+
+  allowEqualsWrap.innerHTML = `
+    <label>Rise/Fall setting</label>
+
+    <label class="allow-equals-control">
+      <input
+        id="allowEquals"
+        type="checkbox"
+      >
+
+      <span>
+        Allow Equals
+      </span>
+    </label>
+
+    <p class="note">
+      When enabled, an equal exit price is included in the winning condition
+      for the Rise and Fall contracts, subject to Deriv's contract terms.
+    </p>
+  `;
+
+  durationContainer.insertAdjacentElement(
+    "afterend",
+    allowEqualsWrap
+  );
+
+  const allowEqualsCheckbox =
+    document.getElementById("allowEquals");
+
+  allowEqualsCheckbox.checked =
+    localStorage.getItem("lightdollar_allow_equals") === "1";
+
+  function isRiseFallMode() {
+    return document.getElementById("mode").value === "rf";
+  }
+
+  function updateAllowEqualsDisplay() {
+    const riseFall = isRiseFallMode();
+
+    allowEqualsWrap.style.display =
+      riseFall ? "block" : "none";
+
+    if (riseFall) {
+      document.getElementById("modeWarn").textContent =
+        allowEqualsCheckbox.checked
+          ? "Rise/Fall uses CALL and PUT contracts. Allow Equals is enabled for both legs. Hedging both sides does not guarantee profit."
+          : "Rise/Fall uses CALL and PUT contracts. Allow Equals is disabled. Hedging both sides does not guarantee profit.";
+    }
+  }
+
+  allowEqualsCheckbox.addEventListener(
+    "change",
+    function () {
+      localStorage.setItem(
+        "lightdollar_allow_equals",
+        allowEqualsCheckbox.checked ? "1" : "0"
+      );
+
+      updateAllowEqualsDisplay();
+
+      if (typeof window.clearQuotes === "function") {
+        window.clearQuotes("Refreshing quote…");
+      }
+
+      if (typeof window.requestProposals === "function") {
+        window.requestProposals();
+      }
+    }
+  );
+
+  /*
+   * Add allow_equals to both CALL and PUT.
+   * This affects proposal requests and direct buy parameters.
+   */
+  const previousContractParameters =
+    window.contractParameters;
+
+  window.contractParameters = function (
+    contractType,
+    amount,
+    barrier
+  ) {
+    const parameters = previousContractParameters(
+      contractType,
+      amount,
+      barrier
+    );
+
+    const allowEqualsEnabled =
+      isRiseFallMode() &&
+      allowEqualsCheckbox.checked &&
+      (
+        contractType === "CALL" ||
+        contractType === "PUT"
+      );
+
+    if (allowEqualsEnabled) {
+      parameters.allow_equals = 1;
+    } else {
+      delete parameters.allow_equals;
+    }
+
+    return parameters;
+  };
+
+  /*
+   * Keep the control visible only in Rise/Fall mode.
+   * This wraps your existing mode-change logic, including the digit add-ons.
+   */
+  const previousOnModeChange =
+    window.onModeChange;
+
+  window.onModeChange = function () {
+    previousOnModeChange.apply(
+      this,
+      arguments
+    );
+
+    updateAllowEqualsDisplay();
+  };
+
+  /*
+   * Lock the checkbox while a manual or automatic round is active.
+   */
+  const previousSetTradeControlsLocked =
+    window.setTradeControlsLocked;
+
+  window.setTradeControlsLocked = function (
+    locked
+  ) {
+    previousSetTradeControlsLocked.apply(
+      this,
+      arguments
+    );
+
+    allowEqualsCheckbox.disabled =
+      Boolean(locked);
+  };
+
+  updateAllowEqualsDisplay();
+})();
+</script>
 </body>
 </html>
