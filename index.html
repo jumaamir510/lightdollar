@@ -3458,7 +3458,7 @@
       ticks.push(q); if (ticks.length > 1000) ticks.shift();
       $("mtPrice").textContent = q.toFixed(dec);
       renderCircles();
-      if (!propTimer) quote();
+            if ($("mtPayA").textContent === "—") quote();
     }
     if (d.proposal) {
       const side = propSide.get(d.req_id);
