@@ -2523,2018 +2523,7 @@
     boot();
   </script>
 
-  <!-- LIGHTDOLLAR MARKET ANALYSIS: SAME PAGE, SEPARATE SOCKET -->
-<style>
-  .ld-nav-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
-
-  .ld-tab {
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-  }
-
-  .ld-tab.active {
-    color: #062016;
-    background: var(--up);
-    border-color: var(--up);
-  }
-
-  #ldAnalysisView {
-    display: none;
-    position: relative;
-    z-index: 1;
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 24px;
-  }
-
-  .ld-analysis-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-
-  .ld-analysis-grid4 {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .ld-status {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .ld-status.connected {
-    color: var(--up);
-  }
-
-  .ld-status.disconnected {
-    color: var(--down);
-  }
-
-  .ld-analysis-price {
-    color: var(--up);
-    font-family: ui-monospace, monospace;
-    font-size: clamp(34px, 7vw, 52px);
-    font-weight: 900;
-    text-align: center;
-    text-shadow: 0 0 25px rgba(61, 220, 151, 0.22);
-  }
-
-  .ld-metric {
-    min-height: 100px;
-    padding: 14px;
-    background: rgba(10, 16, 23, 0.96);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-
-  .ld-metric-name {
-    color: var(--muted);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .ld-metric-value {
-    margin-top: 8px;
-    font-family: ui-monospace, monospace;
-    font-size: 20px;
-    font-weight: 900;
-  }
-
-  .ld-metric-note {
-    margin-top: 5px;
-    color: var(--muted);
-    font-size: 11px;
-  }
-
-  .ld-chart-legend {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .ld-legend-dot {
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-right: 5px;
-    border-radius: 50%;
-  }
-
-  .ld-chart-shell {
-    position: relative;
-    width: 100%;
-    height: 400px;
-    overflow: hidden;
-    background:
-      linear-gradient(
-        180deg,
-        rgba(101, 191, 255, 0.035),
-        rgba(61, 220, 151, 0.015)
-      ),
-      #080e15;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-
-  #ldAnalysisChart {
-    display: block;
-    width: 100%;
-    height: 400px;
-  }
-
-  .ld-tick-circles {
-    display: grid;
-    grid-template-columns: repeat(10, minmax(44px, 1fr));
-    gap: 9px;
-    margin-top: 15px;
-  }
-
-  .ld-tick-circle {
-    display: flex;
-    min-height: 58px;
-    aspect-ratio: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background: #0b121a;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-  }
-
-  .ld-tick-circle.tick-up {
-    border-color: rgba(61, 220, 151, 0.68);
-    box-shadow: inset 0 0 16px rgba(61, 220, 151, 0.08);
-  }
-
-  .ld-tick-circle.tick-down {
-    border-color: rgba(255, 92, 122, 0.68);
-    box-shadow: inset 0 0 16px rgba(255, 92, 122, 0.08);
-  }
-
-  .ld-tick-circle.tick-flat {
-    border-color: rgba(245, 193, 92, 0.58);
-  }
-
-  .ld-tick-digit {
-    font-family: ui-monospace, monospace;
-    font-size: 20px;
-    font-weight: 900;
-  }
-
-  .ld-tick-direction {
-    margin-top: 2px;
-    color: var(--muted);
-    font-size: 10px;
-  }
-
-  .ld-analysis-log {
-    height: 180px;
-  }
-
-  @media (max-width: 850px) {
-    .ld-analysis-grid,
-    .ld-analysis-grid4 {
-      grid-template-columns: 1fr;
-    }
-
-    .ld-tick-circles {
-      grid-template-columns: repeat(5, minmax(44px, 1fr));
-    }
-
-    .ld-chart-shell,
-    #ldAnalysisChart {
-      height: 350px;
-    }
-  }
-</style>
-
-<script>
-(function () {
-  "use strict";
-
-  if (document.getElementById("ldAnalysisView")) {
-    return;
-  }
-
-  const ANALYSIS_MARKETS = [
-    { symbol: "R_10", label: "Volatility 10" },
-    { symbol: "1HZ10V", label: "Volatility 10 (1s)" },
-    { symbol: "R_25", label: "Volatility 25" },
-    { symbol: "1HZ25V", label: "Volatility 25 (1s)" },
-    { symbol: "R_50", label: "Volatility 50" },
-    { symbol: "1HZ50V", label: "Volatility 50 (1s)" },
-    { symbol: "R_75", label: "Volatility 75" },
-    { symbol: "1HZ75V", label: "Volatility 75 (1s)" },
-    { symbol: "R_100", label: "Volatility 100" },
-    { symbol: "1HZ100V", label: "Volatility 100 (1s)" },
-    { symbol: "stpRNG", label: "Step Index" },
-    { symbol: "JD10", label: "Jump 10" },
-    { symbol: "JD25", label: "Jump 25" },
-    { symbol: "JD50", label: "Jump 50" },
-    { symbol: "JD75", label: "Jump 75" },
-    { symbol: "JD100", label: "Jump 100" }
-  ];
-
-  const tradeView = document.getElementById("desk");
-  const landing = document.getElementById("landing");
-  const signOutButton = document.getElementById("btnOut");
-  const navActions = signOutButton.parentElement;
-  const footer = document.querySelector("footer");
-
-  let activeInternalView = "trade";
-
-  let analysisWs = null;
-  let analysisAccounts = [];
-  let analysisOpening = false;
-  let analysisConnected = false;
-  let analysisGeneration = 0;
-  let analysisReqId = 1;
-  let analysisSubscriptionId = null;
-  let analysisReconnectTimer = null;
-  let analysisPingTimer = null;
-  let analysisManualClose = false;
-
-  let analysisTicks = [];
-  let analysisPipSize = 2;
-
-  /*
-   * NAVIGATION TABS
-   */
-  navActions.classList.add("ld-nav-actions");
-
-  const tradeTab = document.createElement("button");
-  tradeTab.id = "ldTradeTab";
-  tradeTab.type = "button";
-  tradeTab.className = "btn ld-tab active";
-  tradeTab.textContent = "Trade Bot";
-  tradeTab.style.display = "none";
-
-  const analysisTab = document.createElement("button");
-  analysisTab.id = "ldAnalysisTab";
-  analysisTab.type = "button";
-  analysisTab.className = "btn ld-tab";
-  analysisTab.textContent = "Market Analysis";
-  analysisTab.style.display = "none";
-
-  navActions.insertBefore(tradeTab, signOutButton);
-  navActions.insertBefore(analysisTab, signOutButton);
-
-  /*
-   * ANALYSIS VIEW
-   */
-  const analysisView = document.createElement("section");
-  analysisView.id = "ldAnalysisView";
-
-  analysisView.innerHTML = `
-    <div class="card row">
-      <div>
-        <h2 style="margin:0">Market Analysis</h2>
-
-        <div class="ld-status">
-          Separate live connection. Changing the analysis market will not
-          interrupt the Trade Bot.
-        </div>
-      </div>
-
-      <div class="row">
-        <span
-          class="ld-status disconnected"
-          id="ldAnalysisConnection"
-        >
-          Not connected
-        </span>
-
-        <button
-          class="btn btn-ghost"
-          type="button"
-          id="ldAnalysisReconnect"
-        >
-          Reconnect analysis
-        </button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="ld-analysis-grid">
-        <div>
-          <label>Analysis account</label>
-          <select id="ldAnalysisAccount"></select>
-        </div>
-
-        <div>
-          <label>Analysis market</label>
-          <select id="ldAnalysisSymbol"></select>
-        </div>
-
-        <div>
-          <label>Chart window</label>
-
-          <select id="ldAnalysisWindow">
-            <option value="50">Last 50 ticks</option>
-            <option value="100" selected>Last 100 ticks</option>
-            <option value="200">Last 200 ticks</option>
-          </select>
-        </div>
-
-        <div>
-          <label>Feed status</label>
-
-          <div class="ld-status" id="ldAnalysisFeedStatus">
-            Waiting…
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div
-      class="card ld-analysis-price"
-      id="ldAnalysisLivePrice"
-    >
-      —
-    </div>
-
-    <div class="ld-analysis-grid4">
-      <div class="ld-metric">
-        <div class="ld-metric-name">Trend</div>
-
-        <div
-          class="ld-metric-value neutral"
-          id="ldAnalysisTrend"
-        >
-          Waiting
-        </div>
-
-        <div class="ld-metric-note">
-          EMA 9 compared with EMA 21
-        </div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">RSI 14</div>
-
-        <div
-          class="ld-metric-value neutral"
-          id="ldAnalysisRsi"
-        >
-          —
-        </div>
-
-        <div
-          class="ld-metric-note"
-          id="ldAnalysisRsiNote"
-        >
-          Waiting for ticks
-        </div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">Support</div>
-
-        <div
-          class="ld-metric-value"
-          id="ldAnalysisSupport"
-        >
-          —
-        </div>
-
-        <div class="ld-metric-note">
-          Lowest of the last 20 ticks
-        </div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">Resistance</div>
-
-        <div
-          class="ld-metric-value"
-          id="ldAnalysisResistance"
-        >
-          —
-        </div>
-
-        <div class="ld-metric-note">
-          Highest of the last 20 ticks
-        </div>
-      </div>
-    </div>
-
-    <div class="ld-analysis-grid4" style="margin-top:12px">
-      <div class="ld-metric">
-        <div class="ld-metric-name">EMA 9</div>
-        <div class="ld-metric-value ok" id="ldAnalysisEma9">—</div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">EMA 21</div>
-        <div class="ld-metric-value bad" id="ldAnalysisEma21">—</div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">Bollinger upper</div>
-        <div class="ld-metric-value" id="ldAnalysisBandUpper">—</div>
-      </div>
-
-      <div class="ld-metric">
-        <div class="ld-metric-name">Bollinger lower</div>
-        <div class="ld-metric-value" id="ldAnalysisBandLower">—</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:16px">
-      <div class="ld-chart-legend">
-        <span>
-          <i class="ld-legend-dot" style="background:#65bfff"></i>
-          Tick price
-        </span>
-
-        <span>
-          <i class="ld-legend-dot" style="background:#3ddc97"></i>
-          EMA 9
-        </span>
-
-        <span>
-          <i class="ld-legend-dot" style="background:#ff5c7a"></i>
-          EMA 21
-        </span>
-
-        <span>
-          <i class="ld-legend-dot" style="background:#a98bff"></i>
-          Bollinger bands
-        </span>
-      </div>
-
-      <div class="ld-chart-shell">
-        <canvas id="ldAnalysisChart"></canvas>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <strong>Recent tick circles — last digits</strong>
-
-        <span class="ld-status">
-          Green = up · Red = down · Gold = unchanged
-        </span>
-      </div>
-
-      <div
-        class="ld-tick-circles"
-        id="ldAnalysisTickCircles"
-      ></div>
-    </div>
-
-    <div class="warn">
-      Indicators describe recent tick behaviour. They do not predict future
-      ticks and do not guarantee profitable trades.
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <strong>Analysis log</strong>
-
-        <button
-          class="btn btn-ghost"
-          type="button"
-          id="ldAnalysisClear"
-        >
-          Clear
-        </button>
-      </div>
-
-      <div
-        class="log ld-analysis-log"
-        id="ldAnalysisLog"
-      ></div>
-    </div>
-  `;
-
-  footer.parentNode.insertBefore(analysisView, footer);
-
-  /*
-   * EVENT LISTENERS
-   */
-  tradeTab.addEventListener("click", function () {
-    showInternalView("trade");
-  });
-
-  analysisTab.addEventListener("click", function () {
-    showInternalView("analysis");
-  });
-
-  document
-    .getElementById("ldAnalysisReconnect")
-    .addEventListener("click", function () {
-      connectAnalysisSocket(true);
-    });
-
-  document
-    .getElementById("ldAnalysisAccount")
-    .addEventListener("change", function () {
-      localStorage.setItem(
-        "ld_analysis_account",
-        this.value
-      );
-
-      connectAnalysisSocket(true);
-    });
-
-  document
-    .getElementById("ldAnalysisSymbol")
-    .addEventListener("change", function () {
-      localStorage.setItem(
-        "ld_analysis_symbol",
-        this.value
-      );
-
-      subscribeAnalysisTicks();
-    });
-
-  document
-    .getElementById("ldAnalysisWindow")
-    .addEventListener("change", function () {
-      renderAnalysis();
-    });
-
-  document
-    .getElementById("ldAnalysisClear")
-    .addEventListener("click", function () {
-      document.getElementById("ldAnalysisLog").innerHTML = "";
-    });
-
-  /*
-   * VIEW SWITCHING
-   */
-  function showInternalView(view) {
-    activeInternalView = view;
-
-    landing.style.display = "none";
-
-    if (view === "analysis") {
-      tradeView.style.display = "none";
-      analysisView.style.display = "block";
-
-      tradeTab.classList.remove("active");
-      analysisTab.classList.add("active");
-
-      initialiseAnalysis();
-
-      requestAnimationFrame(function () {
-        renderAnalysis();
-
-        if (!analysisConnected && !analysisOpening) {
-          connectAnalysisSocket(false);
-        }
-      });
-    } else {
-      analysisView.style.display = "none";
-      tradeView.style.display = "block";
-
-      analysisTab.classList.remove("active");
-      tradeTab.classList.add("active");
-    }
-  }
-
-  function revealTabs() {
-    tradeTab.style.display = "inline-block";
-    analysisTab.style.display = "inline-block";
-  }
-
-  /*
-   * Reveal tabs after the existing app logs in.
-   */
-  const deskObserver = new MutationObserver(function () {
-    if (
-      tradeView.style.display === "block" ||
-      sessionStorage.getItem("ld_access")
-    ) {
-      revealTabs();
-    }
-  });
-
-  deskObserver.observe(tradeView, {
-    attributes: true,
-    attributeFilter: ["style"]
-  });
-
-  if (sessionStorage.getItem("ld_access")) {
-    revealTabs();
-  }
-
-  /*
-   * BASIC HELPERS
-   */
-  function getAccessToken() {
-    return sessionStorage.getItem("ld_access") || "";
-  }
-
-  function analysisHeaders() {
-    return {
-      Authorization: "Bearer " + getAccessToken(),
-      Accept: "application/json",
-      "Content-Type": "application/json"
-    };
-  }
-
-  function analysisLog(message, type) {
-    const box = document.getElementById("ldAnalysisLog");
-    const line = document.createElement("div");
-
-    line.className = type || "info";
-    line.textContent =
-      "[" + new Date().toLocaleTimeString() + "] " + message;
-
-    box.prepend(line);
-  }
-
-  function setConnectionStatus(message, type) {
-    const status = document.getElementById(
-      "ldAnalysisConnection"
-    );
-
-    status.textContent = message;
-    status.className =
-      "ld-status " + (type || "");
-  }
-
-  async function fetchJson(url, options) {
-    const response = await fetch(url, options);
-    const text = await response.text();
-
-    let data = {};
-
-    try {
-      data = text ? JSON.parse(text) : {};
-    } catch (error) {
-      data = {
-        raw: text.slice(0, 160)
-      };
-    }
-
-    if (!response.ok) {
-      throw new Error(
-        data.message ||
-        data.error ||
-        "HTTP " + response.status
-      );
-    }
-
-    return data;
-  }
-
-  /*
-   * POPULATE ANALYSIS SELECTORS
-   */
-  function populateMarkets() {
-    const selector = document.getElementById(
-      "ldAnalysisSymbol"
-    );
-
-    if (selector.options.length) {
-      return;
-    }
-
-    const saved =
-      localStorage.getItem("ld_analysis_symbol") || "R_10";
-
-    ANALYSIS_MARKETS.forEach(function (market) {
-      const option = document.createElement("option");
-      option.value = market.symbol;
-      option.textContent = market.label;
-      selector.appendChild(option);
-    });
-
-    selector.value = ANALYSIS_MARKETS.some(function (market) {
-      return market.symbol === saved;
-    })
-      ? saved
-      : "R_10";
-  }
-
-  async function loadAnalysisAccounts() {
-    const token = getAccessToken();
-
-    if (!token) {
-      throw new Error("Log in to Deriv first.");
-    }
-
-    const data = await fetchJson("/proxy/accounts", {
-      headers: analysisHeaders()
-    });
-
-    const accounts =
-      data && Array.isArray(data.data)
-        ? data.data
-        : [];
-
-    if (!accounts.length) {
-      throw new Error("No options accounts returned.");
-    }
-
-    analysisAccounts = accounts;
-
-    const selector = document.getElementById(
-      "ldAnalysisAccount"
-    );
-
-    const savedIndex = parseInt(
-      localStorage.getItem("ld_analysis_account") || "0",
-      10
-    );
-
-    selector.innerHTML = "";
-
-    accounts.forEach(function (account, index) {
-      const option = document.createElement("option");
-
-      const demo =
-        String(account.account_type || "").toLowerCase() ===
-        "demo";
-
-      option.value = String(index);
-
-      option.textContent =
-        (demo ? "Demo " : "Real ") +
-        account.account_id +
-        " (" +
-        (account.currency || "") +
-        ")";
-
-      selector.appendChild(option);
-    });
-
-    selector.value =
-      savedIndex >= 0 &&
-      savedIndex < accounts.length
-        ? String(savedIndex)
-        : "0";
-  }
-
-  let analysisInitialised = false;
-
-  async function initialiseAnalysis() {
-    populateMarkets();
-
-    if (analysisInitialised) {
-      return;
-    }
-
-    analysisInitialised = true;
-
-    try {
-      await loadAnalysisAccounts();
-    } catch (error) {
-      analysisInitialised = false;
-
-      setConnectionStatus(
-        "Account load failed",
-        "disconnected"
-      );
-
-      analysisLog(error.message, "bad");
-    }
-  }
-
-  /*
-   * ANALYSIS SOCKET
-   */
-  function analysisSend(payload) {
-    if (
-      !analysisWs ||
-      analysisWs.readyState !== WebSocket.OPEN
-    ) {
-      return null;
-    }
-
-    payload.req_id = analysisReqId++;
-    analysisWs.send(JSON.stringify(payload));
-
-    return payload.req_id;
-  }
-
-  async function connectAnalysisSocket(force) {
-    const token = getAccessToken();
-
-    if (!token) {
-      analysisLog("Log in to Deriv first.", "bad");
-      return;
-    }
-
-    if (analysisOpening) {
-      return;
-    }
-
-    if (
-      !force &&
-      analysisWs &&
-      analysisWs.readyState === WebSocket.OPEN
-    ) {
-      return;
-    }
-
-    analysisOpening = true;
-    clearTimeout(analysisReconnectTimer);
-
-    try {
-      populateMarkets();
-
-      if (!analysisAccounts.length) {
-        await loadAnalysisAccounts();
-      }
-
-      const accountIndex = parseInt(
-        document.getElementById(
-          "ldAnalysisAccount"
-        ).value,
-        10
-      ) || 0;
-
-      const account =
-        analysisAccounts[accountIndex];
-
-      const accountId =
-        account && account.account_id;
-
-      if (!accountId) {
-        throw new Error("No analysis account selected.");
-      }
-
-      setConnectionStatus(
-        "Requesting analysis OTP…",
-        ""
-      );
-
-      document.getElementById(
-        "ldAnalysisFeedStatus"
-      ).textContent = "Requesting OTP…";
-
-      const otpData = await fetchJson(
-        "/proxy/accounts/" +
-          encodeURIComponent(accountId) +
-          "/otp",
-        {
-          method: "POST",
-          headers: analysisHeaders(),
-          body: "{}"
-        }
-      );
-
-      const wsUrl =
-        otpData &&
-        otpData.data &&
-        otpData.data.url;
-
-      if (
-        !wsUrl ||
-        !String(wsUrl).startsWith("wss://")
-      ) {
-        throw new Error(
-          "Analysis OTP did not return data.url."
-        );
-      }
-
-      openAnalysisSocket(wsUrl);
-    } catch (error) {
-      analysisConnected = false;
-
-      setConnectionStatus(
-        "Connection failed",
-        "disconnected"
-      );
-
-      document.getElementById(
-        "ldAnalysisFeedStatus"
-      ).textContent = error.message;
-
-      analysisLog(error.message, "bad");
-    } finally {
-      analysisOpening = false;
-    }
-  }
-
-  function openAnalysisSocket(wsUrl) {
-    analysisGeneration += 1;
-    const generation = analysisGeneration;
-
-    if (analysisWs) {
-      try {
-        analysisWs.onclose = null;
-        analysisWs.close();
-      } catch (error) {}
-    }
-
-    clearInterval(analysisPingTimer);
-
-    analysisManualClose = false;
-    analysisConnected = false;
-    analysisSubscriptionId = null;
-
-    analysisWs = new WebSocket(wsUrl);
-
-    analysisWs.onopen = function () {
-      if (generation !== analysisGeneration) {
-        return;
-      }
-
-      analysisConnected = true;
-
-      setConnectionStatus(
-        "Analysis connected",
-        "connected"
-      );
-
-      document.getElementById(
-        "ldAnalysisFeedStatus"
-      ).textContent = "Waiting for ticks…";
-
-      analysisLog(
-        "Separate analysis socket connected.",
-        "ok"
-      );
-
-      analysisPingTimer = setInterval(function () {
-        analysisSend({
-          ping: 1
-        });
-      }, 20000);
-
-      subscribeAnalysisTicks();
-    };
-
-    analysisWs.onmessage = function (event) {
-      if (generation !== analysisGeneration) {
-        return;
-      }
-
-      let data;
-
-      try {
-        data = JSON.parse(event.data);
-      } catch (error) {
-        return;
-      }
-
-      if (data.error) {
-        const message =
-          data.error.message ||
-          data.error.code ||
-          "Analysis socket error";
-
-        if (
-          data.echo_req &&
-          Object.prototype.hasOwnProperty.call(
-            data.echo_req,
-            "ticks_history"
-          )
-        ) {
-          analysisLog(
-            "Historical backfill unavailable; collecting live ticks.",
-            "info"
-          );
-        } else {
-          analysisLog(message, "bad");
-        }
-
-        return;
-      }
-
-      if (data.history) {
-        handleHistory(data.history);
-      }
-
-      if (
-        data.tick &&
-        data.tick.quote !== undefined &&
-        data.tick.quote !== null
-      ) {
-        if (
-          data.subscription &&
-          data.subscription.id
-        ) {
-          analysisSubscriptionId =
-            data.subscription.id;
-        }
-
-        handleLiveTick(data.tick);
-      }
-    };
-
-    analysisWs.onclose = function (event) {
-      if (generation !== analysisGeneration) {
-        return;
-      }
-
-      clearInterval(analysisPingTimer);
-
-      analysisConnected = false;
-
-      setConnectionStatus(
-        "Analysis disconnected",
-        "disconnected"
-      );
-
-      document.getElementById(
-        "ldAnalysisFeedStatus"
-      ).textContent = "Disconnected";
-
-      analysisLog(
-        "Analysis socket closed: " + event.code,
-        "bad"
-      );
-
-      if (
-        !analysisManualClose &&
-        getAccessToken()
-      ) {
-        clearTimeout(analysisReconnectTimer);
-
-        analysisReconnectTimer = setTimeout(function () {
-          connectAnalysisSocket(true);
-        }, 5000);
-      }
-    };
-  }
-
-  function subscribeAnalysisTicks() {
-    if (
-      !analysisWs ||
-      analysisWs.readyState !== WebSocket.OPEN
-    ) {
-      return;
-    }
-
-    if (analysisSubscriptionId) {
-      analysisSend({
-        forget: analysisSubscriptionId
-      });
-
-      analysisSubscriptionId = null;
-    }
-
-    analysisTicks = [];
-    analysisPipSize = 2;
-
-    resetDisplay();
-    renderAnalysis();
-
-    const symbol = document.getElementById(
-      "ldAnalysisSymbol"
-    ).value;
-
-    localStorage.setItem(
-      "ld_analysis_symbol",
-      symbol
-    );
-
-    analysisSend({
-      ticks_history: symbol,
-      count: 200,
-      end: "latest",
-      style: "ticks"
-    });
-
-    analysisSend({
-      ticks: symbol,
-      subscribe: 1
-    });
-
-    document.getElementById(
-      "ldAnalysisFeedStatus"
-    ).textContent =
-      "Waiting for " + symbol + " ticks…";
-
-    analysisLog(
-      "Subscribed to " + symbol + ".",
-      "info"
-    );
-  }
-
-  function handleHistory(history) {
-    const prices =
-      Array.isArray(history.prices)
-        ? history.prices
-        : [];
-
-    const times =
-      Array.isArray(history.times)
-        ? history.times
-        : [];
-
-    if (!prices.length) {
-      return;
-    }
-
-    analysisTicks = [];
-
-    prices.forEach(function (price, index) {
-      const quote = Number(price);
-
-      if (!Number.isFinite(quote)) {
-        return;
-      }
-
-      const previous =
-        analysisTicks.length
-          ? analysisTicks[analysisTicks.length - 1].quote
-          : quote;
-
-      let direction = "flat";
-
-      if (quote > previous) {
-        direction = "up";
-      } else if (quote < previous) {
-        direction = "down";
-      }
-
-      analysisTicks.push({
-        quote: quote,
-        epoch: Number(times[index]) || 0,
-        direction: direction
-      });
-    });
-
-    document.getElementById(
-      "ldAnalysisFeedStatus"
-    ).textContent =
-      "Historical ticks loaded; receiving live ticks";
-
-    renderAnalysis();
-  }
-
-  function handleLiveTick(tick) {
-    const quote = Number(tick.quote);
-
-    if (!Number.isFinite(quote)) {
-      return;
-    }
-
-    if (Number.isFinite(Number(tick.pip_size))) {
-      analysisPipSize =
-        Number(tick.pip_size);
-    }
-
-    const previous =
-      analysisTicks.length
-        ? analysisTicks[analysisTicks.length - 1].quote
-        : quote;
-
-    let direction = "flat";
-
-    if (quote > previous) {
-      direction = "up";
-    } else if (quote < previous) {
-      direction = "down";
-    }
-
-    const epoch =
-      Number(tick.epoch) ||
-      Math.floor(Date.now() / 1000);
-
-    const last =
-      analysisTicks.length
-        ? analysisTicks[analysisTicks.length - 1]
-        : null;
-
-    if (
-      last &&
-      last.epoch === epoch &&
-      last.quote === quote
-    ) {
-      return;
-    }
-
-    analysisTicks.push({
-      quote: quote,
-      epoch: epoch,
-      direction: direction
-    });
-
-    if (analysisTicks.length > 500) {
-      analysisTicks.shift();
-    }
-
-    document.getElementById(
-      "ldAnalysisLivePrice"
-    ).textContent =
-      formatPrice(quote);
-
-    document.getElementById(
-      "ldAnalysisFeedStatus"
-    ).textContent =
-      "Receiving live ticks";
-
-    renderAnalysis();
-  }
-
-  /*
-   * INDICATOR CALCULATIONS
-   */
-  function formatPrice(value) {
-    const number = Number(value);
-
-    return Number.isFinite(number)
-      ? number.toFixed(analysisPipSize)
-      : String(value);
-  }
-
-  function getLastDigit(value) {
-    const formatted =
-      formatPrice(value);
-
-    const digits =
-      formatted.replace(/\D/g, "");
-
-    return digits
-      ? digits.charAt(digits.length - 1)
-      : "0";
-  }
-
-  function emaSeries(values, period) {
-    if (!values.length) {
-      return [];
-    }
-
-    const multiplier =
-      2 / (period + 1);
-
-    const result = [values[0]];
-
-    for (
-      let index = 1;
-      index < values.length;
-      index += 1
-    ) {
-      result[index] =
-        values[index] * multiplier +
-        result[index - 1] *
-          (1 - multiplier);
-    }
-
-    return result;
-  }
-
-  function calculateRsi(values, period) {
-    if (values.length < period + 1) {
-      return null;
-    }
-
-    const recent =
-      values.slice(-(period + 1));
-
-    let gains = 0;
-    let losses = 0;
-
-    for (
-      let index = 1;
-      index < recent.length;
-      index += 1
-    ) {
-      const change =
-        recent[index] - recent[index - 1];
-
-      if (change > 0) {
-        gains += change;
-      } else {
-        losses += Math.abs(change);
-      }
-    }
-
-    const averageGain =
-      gains / period;
-
-    const averageLoss =
-      losses / period;
-
-    if (averageLoss === 0) {
-      return 100;
-    }
-
-    const relativeStrength =
-      averageGain / averageLoss;
-
-    return (
-      100 -
-      100 / (1 + relativeStrength)
-    );
-  }
-
-  function standardDeviation(values) {
-    if (!values.length) {
-      return 0;
-    }
-
-    const average =
-      values.reduce(function (total, value) {
-        return total + value;
-      }, 0) / values.length;
-
-    const variance =
-      values.reduce(function (total, value) {
-        return (
-          total +
-          Math.pow(value - average, 2)
-        );
-      }, 0) / values.length;
-
-    return Math.sqrt(variance);
-  }
-
-  function bollinger(values, period, multiplier) {
-    if (values.length < period) {
-      return null;
-    }
-
-    const recent =
-      values.slice(-period);
-
-    const average =
-      recent.reduce(function (total, value) {
-        return total + value;
-      }, 0) / period;
-
-    const deviation =
-      standardDeviation(recent);
-
-    return {
-      upper:
-        average + multiplier * deviation,
-      lower:
-        average - multiplier * deviation
-    };
-  }
-
-  function bollingerSeries(
-    values,
-    period,
-    multiplier
-  ) {
-    const upper =
-      new Array(values.length).fill(null);
-
-    const lower =
-      new Array(values.length).fill(null);
-
-    for (
-      let index = period - 1;
-      index < values.length;
-      index += 1
-    ) {
-      const recent =
-        values.slice(
-          index - period + 1,
-          index + 1
-        );
-
-      const average =
-        recent.reduce(function (total, value) {
-          return total + value;
-        }, 0) / period;
-
-      const deviation =
-        standardDeviation(recent);
-
-      upper[index] =
-        average + multiplier * deviation;
-
-      lower[index] =
-        average - multiplier * deviation;
-    }
-
-    return {
-      upper: upper,
-      lower: lower
-    };
-  }
-
-  function resetDisplay() {
-    document.getElementById(
-      "ldAnalysisLivePrice"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisTrend"
-    ).textContent = "Waiting";
-
-    document.getElementById(
-      "ldAnalysisRsi"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisRsiNote"
-    ).textContent = "Waiting for ticks";
-
-    document.getElementById(
-      "ldAnalysisSupport"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisResistance"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisEma9"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisEma21"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisBandUpper"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisBandLower"
-    ).textContent = "—";
-
-    document.getElementById(
-      "ldAnalysisTickCircles"
-    ).innerHTML = "";
-  }
-
-  function renderIndicators() {
-    const windowSize =
-      parseInt(
-        document.getElementById(
-          "ldAnalysisWindow"
-        ).value,
-        10
-      ) || 100;
-
-    const values =
-      analysisTicks
-        .slice(-windowSize)
-        .map(function (tick) {
-          return tick.quote;
-        });
-
-    if (!values.length) {
-      return;
-    }
-
-    const ema9 =
-      emaSeries(values, 9);
-
-    const ema21 =
-      emaSeries(values, 21);
-
-    const lastEma9 =
-      ema9[ema9.length - 1];
-
-    const lastEma21 =
-      ema21[ema21.length - 1];
-
-    const priceRange =
-      Math.max(...values) -
-      Math.min(...values);
-
-    const tolerance =
-      priceRange > 0
-        ? priceRange * 0.015
-        : 0;
-
-    const spread =
-      Math.abs(lastEma9 - lastEma21);
-
-    let trend = "Sideways";
-    let trendClass = "neutral";
-
-    if (spread > tolerance) {
-      if (lastEma9 > lastEma21) {
-        trend = "Bullish";
-        trendClass = "ok";
-      } else {
-        trend = "Bearish";
-        trendClass = "bad";
-      }
-    }
-
-    const trendElement =
-      document.getElementById(
-        "ldAnalysisTrend"
-      );
-
-    trendElement.textContent = trend;
-    trendElement.className =
-      "ld-analysis-metric-value " +
-      trendClass;
-
-    document.getElementById(
-      "ldAnalysisEma9"
-    ).textContent =
-      formatPrice(lastEma9);
-
-    document.getElementById(
-      "ldAnalysisEma21"
-    ).textContent =
-      formatPrice(lastEma21);
-
-    const rsi =
-      calculateRsi(values, 14);
-
-    const rsiElement =
-      document.getElementById(
-        "ldAnalysisRsi"
-      );
-
-    const rsiNote =
-      document.getElementById(
-        "ldAnalysisRsiNote"
-      );
-
-    if (rsi === null) {
-      rsiElement.textContent = "—";
-      rsiElement.className =
-        "ld-analysis-metric-value neutral";
-
-      rsiNote.textContent =
-        "Waiting for at least 15 ticks";
-    } else {
-      rsiElement.textContent =
-        rsi.toFixed(1);
-
-      if (rsi >= 70) {
-        rsiElement.className =
-          "ld-analysis-metric-value bad";
-        rsiNote.textContent =
-          "Overbought area";
-      } else if (rsi <= 30) {
-        rsiElement.className =
-          "ld-analysis-metric-value ok";
-        rsiNote.textContent =
-          "Oversold area";
-      } else {
-        rsiElement.className =
-          "ld-analysis-metric-value neutral";
-        rsiNote.textContent =
-          "Neutral momentum";
-      }
-    }
-
-    const recent =
-      values.slice(-20);
-
-    document.getElementById(
-      "ldAnalysisSupport"
-    ).textContent =
-      formatPrice(
-        Math.min(...recent)
-      );
-
-    document.getElementById(
-      "ldAnalysisResistance"
-    ).textContent =
-      formatPrice(
-        Math.max(...recent)
-      );
-
-    const bands =
-      bollinger(values, 20, 2);
-
-    document.getElementById(
-      "ldAnalysisBandUpper"
-    ).textContent =
-      bands
-        ? formatPrice(bands.upper)
-        : "—";
-
-    document.getElementById(
-      "ldAnalysisBandLower"
-    ).textContent =
-      bands
-        ? formatPrice(bands.lower)
-        : "—";
-  }
-
-  function renderTickCircles() {
-    const container =
-      document.getElementById(
-        "ldAnalysisTickCircles"
-      );
-
-    container.innerHTML = "";
-
-    analysisTicks
-      .slice(-20)
-      .forEach(function (tick) {
-        const circle =
-          document.createElement("div");
-
-        circle.className =
-          "ld-tick-circle tick-" +
-          tick.direction;
-
-        circle.title =
-          formatPrice(tick.quote);
-
-        const digit =
-          document.createElement("div");
-
-        digit.className =
-          "ld-tick-digit";
-
-        digit.textContent =
-          getLastDigit(tick.quote);
-
-        const direction =
-          document.createElement("div");
-
-        direction.className =
-          "ld-tick-direction";
-
-        direction.textContent =
-          tick.direction === "up"
-            ? "▲"
-            : tick.direction === "down"
-              ? "▼"
-              : "•";
-
-        circle.appendChild(digit);
-        circle.appendChild(direction);
-        container.appendChild(circle);
-      });
-  }
-
-  function drawChart() {
-    const canvas =
-      document.getElementById(
-        "ldAnalysisChart"
-      );
-
-    const shell =
-      canvas.parentElement;
-
-    const width =
-      shell.clientWidth;
-
-    const height = 400;
-
-    if (width < 50) {
-      return;
-    }
-
-    const ratio =
-      window.devicePixelRatio || 1;
-
-    canvas.width =
-      Math.floor(width * ratio);
-
-    canvas.height =
-      Math.floor(height * ratio);
-
-    canvas.style.width =
-      width + "px";
-
-    canvas.style.height =
-      height + "px";
-
-    const context =
-      canvas.getContext("2d");
-
-    context.setTransform(
-      ratio,
-      0,
-      0,
-      ratio,
-      0,
-      0
-    );
-
-    context.clearRect(
-      0,
-      0,
-      width,
-      height
-    );
-
-    const windowSize =
-      parseInt(
-        document.getElementById(
-          "ldAnalysisWindow"
-        ).value,
-        10
-      ) || 100;
-
-    const values =
-      analysisTicks
-        .slice(-windowSize)
-        .map(function (tick) {
-          return tick.quote;
-        });
-
-    if (values.length < 2) {
-      context.fillStyle = "#8b9bb0";
-      context.font =
-        "14px Segoe UI";
-
-      context.textAlign = "center";
-
-      context.fillText(
-        "Waiting for live ticks…",
-        width / 2,
-        height / 2
-      );
-
-      return;
-    }
-
-    const padding = {
-      left: 60,
-      right: 18,
-      top: 18,
-      bottom: 30
-    };
-
-    const chartWidth =
-      width -
-      padding.left -
-      padding.right;
-
-    const chartHeight =
-      height -
-      padding.top -
-      padding.bottom;
-
-    const ema9 =
-      emaSeries(values, 9);
-
-    const ema21 =
-      emaSeries(values, 21);
-
-    const bands =
-      bollingerSeries(
-        values,
-        20,
-        2
-      );
-
-    const allValues =
-      values
-        .concat(
-          bands.upper.filter(function (value) {
-            return value !== null;
-          })
-        )
-        .concat(
-          bands.lower.filter(function (value) {
-            return value !== null;
-          })
-        );
-
-    let minimum =
-      Math.min(...allValues);
-
-    let maximum =
-      Math.max(...allValues);
-
-    const range =
-      maximum - minimum || 1;
-
-    const extra =
-      range * 0.08;
-
-    minimum -= extra;
-    maximum += extra;
-
-    function x(index) {
-      return (
-        padding.left +
-        index /
-          (values.length - 1) *
-          chartWidth
-      );
-    }
-
-    function y(value) {
-      return (
-        padding.top +
-        (maximum - value) /
-          (maximum - minimum) *
-          chartHeight
-      );
-    }
-
-    context.strokeStyle =
-      "rgba(140,155,176,.16)";
-
-    context.lineWidth = 1;
-
-    for (
-      let row = 0;
-      row <= 5;
-      row += 1
-    ) {
-      const yPosition =
-        padding.top +
-        row / 5 * chartHeight;
-
-      context.beginPath();
-      context.moveTo(
-        padding.left,
-        yPosition
-      );
-
-      context.lineTo(
-        width - padding.right,
-        yPosition
-      );
-
-      context.stroke();
-
-      const price =
-        maximum -
-        row / 5 *
-          (maximum - minimum);
-
-      context.fillStyle = "#8b9bb0";
-      context.font =
-        "11px ui-monospace";
-
-      context.textAlign = "right";
-
-      context.fillText(
-        formatPrice(price),
-        padding.left - 7,
-        yPosition + 4
-      );
-    }
-
-    for (
-      let column = 0;
-      column <= 5;
-      column += 1
-    ) {
-      const xPosition =
-        padding.left +
-        column / 5 * chartWidth;
-
-      context.beginPath();
-      context.moveTo(
-        xPosition,
-        padding.top
-      );
-
-      context.lineTo(
-        xPosition,
-        height - padding.bottom
-      );
-
-      context.stroke();
-    }
-
-    function drawSeries(
-      series,
-      color,
-      lineWidth,
-      dashed
-    ) {
-      context.beginPath();
-      context.strokeStyle = color;
-      context.lineWidth = lineWidth;
-      context.setLineDash(
-        dashed || []
-      );
-
-      let started = false;
-
-      series.forEach(function (
-        value,
-        index
-      ) {
-        if (
-          value === null ||
-          !Number.isFinite(value)
-        ) {
-          started = false;
-          return;
-        }
-
-        if (!started) {
-          context.moveTo(
-            x(index),
-            y(value)
-          );
-
-          started = true;
-        } else {
-          context.lineTo(
-            x(index),
-            y(value)
-          );
-        }
-      });
-
-      context.stroke();
-      context.setLineDash([]);
-    }
-
-    drawSeries(
-      bands.upper,
-      "rgba(169,139,255,.75)",
-      1,
-      [5, 5]
-    );
-
-    drawSeries(
-      bands.lower,
-      "rgba(169,139,255,.75)",
-      1,
-      [5, 5]
-    );
-
-    drawSeries(
-      ema21,
-      "#ff5c7a",
-      1.5
-    );
-
-    drawSeries(
-      ema9,
-      "#3ddc97",
-      1.7
-    );
-
-    drawSeries(
-      values,
-      "#65bfff",
-      2.2
-    );
-
-    const lastIndex =
-      values.length - 1;
-
-    context.beginPath();
-    context.fillStyle = "#65bfff";
-
-    context.arc(
-      x(lastIndex),
-      y(values[lastIndex]),
-      4,
-      0,
-      Math.PI * 2
-    );
-
-    context.fill();
-  }
-
-  function renderAnalysis() {
-    renderTickCircles();
-    renderIndicators();
-    drawChart();
-  }
-
-  /*
-   * CLEANUP
-   */
-  window.addEventListener(
-    "beforeunload",
-    function () {
-      analysisManualClose = true;
-
-      clearTimeout(
-        analysisReconnectTimer
-      );
-
-      clearInterval(
-        analysisPingTimer
-      );
-
-      if (analysisWs) {
-        try {
-          analysisWs.onclose = null;
-          analysisWs.close();
-        } catch (error) {}
-      }
-    }
-  );
-
-  window.addEventListener(
-    "resize",
-    function () {
-      if (
-        activeInternalView ===
-        "analysis"
-      ) {
-        drawChart();
-      }
-    }
-  );
-})();
-</script>
-<!-- LIGHTDOLLAR UNDER 4 / OVER 5 MODE -->
+ <!-- LIGHTDOLLAR UNDER 4 / OVER 5 MODE -->
 <script>
 (function () {
   "use strict";
@@ -5211,6 +3200,392 @@
   );
 
   applyRiseFallSettings();
+})();
+</script>
+<!-- LIGHTDOLLAR MANUAL TRADING (DIGITS) -->
+<style>
+  .ld-nav-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+  .ld-tab{color:var(--muted);background:transparent;border:1px solid var(--line)}
+  .ld-tab.active{color:#062016;background:var(--up);border-color:var(--up)}
+  #mtView{display:none;position:relative;z-index:1;max-width:960px;margin:0 auto;padding:24px}
+  .mt-price{color:var(--up);font-family:ui-monospace,monospace;font-size:clamp(30px,7vw,46px);font-weight:900;text-align:center}
+  .mt-circles{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:14px}
+  @media(max-width:560px){.mt-circles{grid-template-columns:repeat(5,1fr);row-gap:12px}}
+  .mt-dc{text-align:center}
+  .mt-ring{width:100%;max-width:58px;aspect-ratio:1;border-radius:50%;margin:0 auto;position:relative;display:flex;align-items:center;justify-content:center;transition:background .25s}
+  .mt-ring::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#0e141c}
+  .mt-ring span{position:relative;font-weight:800;font-size:17px}
+  .mt-dc small{display:block;font-size:11px;margin-top:5px;font-family:ui-monospace,monospace}
+  .mt-dc i{display:block;font-style:normal;visibility:hidden;color:var(--gold);font-size:15px;line-height:1.2}
+  .mt-dc.cur i{visibility:visible}
+  .mt-dc.cur .mt-ring{box-shadow:0 0 0 2px var(--gold)}
+  .mt-types{display:flex;gap:8px;flex-wrap:wrap}
+  .mt-types button{flex:1;padding:12px;background:transparent;border:1px solid var(--line);color:var(--muted)}
+  .mt-types button.sel{background:var(--up);color:#062016;border-color:var(--up)}
+  .mt-digits{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+  .mt-digits button{padding:10px 0}
+  .mt-digits button.sel{background:var(--gold);color:#1a1300;border-color:var(--gold)}
+  .mt-digits button:disabled{opacity:.25}
+  .mt-buy{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .mt-buy button{padding:16px 10px;font-size:15px;color:#fff}
+  .mt-buy small{display:block;font-weight:400;font-size:12px;margin-top:4px;opacity:.9}
+  #mtBuyA{background:var(--up);color:#062016}
+  #mtBuyB{background:var(--down)}
+</style>
+
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_MANUAL__) return;
+  window.__LD_MANUAL__ = true;
+
+  const MARKETS = [
+    ["R_10","Volatility 10"],["1HZ10V","Volatility 10 (1s)"],
+    ["R_25","Volatility 25"],["1HZ25V","Volatility 25 (1s)"],
+    ["R_50","Volatility 50"],["1HZ50V","Volatility 50 (1s)"],
+    ["R_75","Volatility 75"],["1HZ75V","Volatility 75 (1s)"],
+    ["R_100","Volatility 100"],["1HZ100V","Volatility 100 (1s)"]
+  ];
+  const TYPES = {
+    eo: { a:["DIGITEVEN","Even"], b:["DIGITODD","Odd"], digit:false },
+    md: { a:["DIGITMATCH","Matches"], b:["DIGITDIFF","Differs"], digit:true },
+    ou: { a:["DIGITOVER","Over"], b:["DIGITUNDER","Under"], digit:true }
+  };
+
+  const desk = document.getElementById("desk");
+  const landing = document.getElementById("landing");
+  const out = document.getElementById("btnOut");
+  const nav = out.parentElement;
+  const footer = document.querySelector("footer");
+  const $ = id => document.getElementById(id);
+
+  let sock = null, accounts = [], opening = false, reqId = 1, gen = 0;
+  let subId = null, ticks = [], dec = 2, type = "eo", digit = 5;
+  let propTimer = null, pingTimer = null, net = 0, wins = 0, losses = 0;
+  const propSide = new Map(), buySide = new Map(), mine = new Set(), done = new Set();
+
+  // ---------- Tabs ----------
+  nav.classList.add("ld-nav-actions");
+  const tabBot = document.createElement("button");
+  tabBot.type = "button"; tabBot.className = "btn ld-tab active";
+  tabBot.textContent = "Trade Bot"; tabBot.style.display = "none";
+  const tabMan = document.createElement("button");
+  tabMan.type = "button"; tabMan.className = "btn ld-tab";
+  tabMan.textContent = "Manual Trading"; tabMan.style.display = "none";
+  nav.insertBefore(tabBot, out);
+  nav.insertBefore(tabMan, out);
+
+  // ---------- View ----------
+  const view = document.createElement("section");
+  view.id = "mtView";
+  view.innerHTML = `
+    <div class="card row">
+      <div><h2 style="margin:0">Manual Trading</h2>
+        <div class="note">Digits only. Separate connection, so the Trade Bot is not interrupted.</div></div>
+      <span id="mtConn" class="note">Not connected</span>
+    </div>
+    <div class="card"><div class="grid">
+      <div><label>Account</label><select id="mtAccount"></select></div>
+      <div><label>Market</label><select id="mtSymbol"></select></div>
+    </div></div>
+    <div class="card mt-price" id="mtPrice">—</div>
+    <div class="card">
+      <div class="row"><strong>Last digit stats</strong><span class="note" style="margin:0">Last 1000 ticks</span></div>
+      <div class="mt-circles" id="mtCircles"></div>
+      <p class="note">Green = most frequent · Red = least frequent · ▲ = current last digit</p>
+    </div>
+    <div class="card">
+      <div class="mt-types">
+        <button type="button" data-t="eo" class="sel">Even / Odd</button>
+        <button type="button" data-t="md">Matches / Differs</button>
+        <button type="button" data-t="ou">Over / Under</button>
+      </div>
+      <div class="grid" style="margin-top:6px">
+        <div><label>Ticks (1–10)</label><input id="mtTicks" type="number" min="1" max="10" value="1"></div>
+        <div><label>Stake</label><input id="mtStake" type="number" min="0.35" step="0.01" value="0.35"></div>
+      </div>
+      <div id="mtDigitWrap" style="display:none">
+        <label>Last digit prediction</label>
+        <div class="mt-digits" id="mtDigits"></div>
+      </div>
+      <div class="mt-buy">
+        <button type="button" id="mtBuyA" disabled>Even<small id="mtPayA">—</small></button>
+        <button type="button" id="mtBuyB" disabled>Odd<small id="mtPayB">—</small></button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="grid3 tally">
+        <div>Won<br><b class="ok" id="mtWins">0</b></div>
+        <div>Lost<br><b class="bad" id="mtLosses">0</b></div>
+        <div>Net<br><b id="mtNet">$0.00</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><strong>Trades</strong>
+        <button class="btn btn-ghost" type="button" id="mtClear">Clear</button></div>
+      <div class="log" id="mtLog"></div>
+    </div>`;
+  footer.parentNode.insertBefore(view, footer);
+
+  $("mtSymbol").innerHTML = MARKETS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join("");
+  $("mtSymbol").value = localStorage.getItem("ld_mt_symbol") || "R_10";
+  $("mtDigits").innerHTML = [0,1,2,3,4,5,6,7,8,9].map(d => `<button type="button" data-d="${d}">${d}</button>`).join("");
+
+  function log(msg, cls) {
+    const e = document.createElement("div");
+    e.className = cls || "info";
+    e.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg;
+    $("mtLog").prepend(e);
+  }
+
+  function show(which) {
+    landing.style.display = "none";
+    const man = which === "man";
+    desk.style.display = man ? "none" : "block";
+    view.style.display = man ? "block" : "none";
+    tabBot.classList.toggle("active", !man);
+    tabMan.classList.toggle("active", man);
+    if (man && (!sock || sock.readyState > 1)) connect();
+  }
+  tabBot.onclick = () => show("bot");
+  tabMan.onclick = () => show("man");
+
+  new MutationObserver(() => {
+    if (desk.style.display === "block" || sessionStorage.getItem("ld_access")) {
+      tabBot.style.display = tabMan.style.display = "inline-block";
+    }
+  }).observe(desk, { attributes: true, attributeFilter: ["style"] });
+  if (sessionStorage.getItem("ld_access")) tabBot.style.display = tabMan.style.display = "inline-block";
+
+  // ---------- Connection ----------
+  const headers = () => ({
+    Authorization: "Bearer " + (sessionStorage.getItem("ld_access") || ""),
+    Accept: "application/json", "Content-Type": "application/json"
+  });
+
+  async function getJson(url, opt) {
+    const r = await fetch(url, opt), t = await r.text();
+    let d = {}; try { d = t ? JSON.parse(t) : {}; } catch (e) {}
+    if (!r.ok) throw new Error(d.message || d.error || "HTTP " + r.status);
+    return d;
+  }
+
+  async function connect() {
+    if (opening) return;
+    opening = true;
+    try {
+      if (!accounts.length) {
+        const d = await getJson("/proxy/accounts", { headers: headers() });
+        accounts = Array.isArray(d.data) ? d.data : [];
+        if (!accounts.length) throw new Error("No accounts returned");
+        $("mtAccount").innerHTML = accounts.map((a, i) =>
+          `<option value="${i}">${String(a.account_type).toLowerCase() === "demo" ? "Demo" : "Real"} ${a.account_id} (${a.currency || ""})</option>`).join("");
+        $("mtAccount").value = localStorage.getItem("ld_mt_account") || "0";
+      }
+      const acc = accounts[parseInt($("mtAccount").value, 10) || 0];
+      $("mtConn").textContent = "Connecting…";
+      const o = await getJson("/proxy/accounts/" + encodeURIComponent(acc.account_id) + "/otp",
+        { method: "POST", headers: headers(), body: "{}" });
+      const url = o && o.data && o.data.url;
+      if (!url) throw new Error("OTP had no URL");
+      openSock(url, acc);
+    } catch (e) {
+      $("mtConn").textContent = "Connection failed";
+      log(e.message, "bad");
+    } finally { opening = false; }
+  }
+
+  function send(p) {
+    if (!sock || sock.readyState !== 1) return null;
+    p.req_id = reqId++;
+    sock.send(JSON.stringify(p));
+    return p.req_id;
+  }
+
+  function openSock(url, acc) {
+    const g = ++gen;
+    if (sock) { try { sock.onclose = null; sock.close(); } catch (e) {} }
+    clearInterval(pingTimer);
+    sock = new WebSocket(url);
+    sock.onopen = () => {
+      if (g !== gen) return;
+      $("mtConn").textContent = "● Connected · " + acc.account_id;
+      $("mtConn").style.color = "var(--up)";
+      pingTimer = setInterval(() => send({ ping: 1 }), 25000);
+      subscribe();
+    };
+    sock.onmessage = ev => { if (g === gen) onMsg(ev); };
+    sock.onclose = () => {
+      if (g !== gen) return;
+      clearInterval(pingTimer);
+      $("mtConn").textContent = "Disconnected · reconnecting…";
+      $("mtConn").style.color = "var(--down)";
+      setButtons(false);
+      setTimeout(() => { if (view.style.display === "block") connect(); }, 3000);
+    };
+  }
+
+  function subscribe() {
+    if (subId) { send({ forget: subId }); subId = null; }
+    ticks = []; renderCircles(); $("mtPrice").textContent = "…";
+    const s = $("mtSymbol").value;
+    send({ ticks_history: s, end: "latest", count: 1000, style: "ticks" });
+    send({ ticks: s, subscribe: 1 });
+  }
+
+  // ---------- Messages ----------
+  function onMsg(ev) {
+    let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.error) {
+      if (d.error.code === "AlreadySubscribed") return;
+      const side = propSide.get(d.req_id);
+      if (side) { $(side === "a" ? "mtPayA" : "mtPayB").textContent = "Error: " + d.error.message; propSide.delete(d.req_id); return; }
+      if (buySide.has(d.req_id)) { log("Buy failed: " + d.error.message, "bad"); buySide.delete(d.req_id); return; }
+      if (d.echo_req && "ticks_history" in d.echo_req) return;
+      log(d.error.message || "Error", "bad");
+      return;
+    }
+    if (d.history) {
+      const p = (d.history.prices || []).map(Number);
+      if (Number.isInteger(d.pip_size)) dec = d.pip_size;
+      else dec = Math.max(0, ...p.slice(-200).map(v => { const s = String(v), i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; }));
+      ticks = p; renderCircles();
+    }
+    if (d.tick && d.tick.symbol === $("mtSymbol").value) {
+      if (d.subscription) subId = d.subscription.id;
+      if (Number.isInteger(d.tick.pip_size)) dec = d.tick.pip_size;
+      const q = Number(d.tick.quote);
+      ticks.push(q); if (ticks.length > 1000) ticks.shift();
+      $("mtPrice").textContent = q.toFixed(dec);
+      renderCircles();
+      if (!propTimer) quote();
+    }
+    if (d.proposal) {
+      const side = propSide.get(d.req_id);
+      if (side) {
+        propSide.delete(d.req_id);
+        const pay = Number(d.proposal.payout) || 0;
+        const stake = Number(d.proposal.ask_price) || 0;
+        $(side === "a" ? "mtPayA" : "mtPayB").textContent =
+          "Payout $" + pay.toFixed(2) + " · Net +$" + (pay - stake).toFixed(2);
+        $(side === "a" ? "mtBuyA" : "mtBuyB").disabled = false;
+      }
+    }
+    if (d.buy) {
+      const lab = buySide.get(d.req_id) || "Contract";
+      buySide.delete(d.req_id);
+      mine.add(String(d.buy.contract_id));
+      log("Bought " + lab + " #" + d.buy.contract_id + " · stake $" + d.buy.buy_price, "info");
+      send({ proposal_open_contract: 1, contract_id: d.buy.contract_id, subscribe: 1 });
+    }
+    const c = d.proposal_open_contract;
+    if (c && c.is_sold) {
+      const id = String(c.contract_id);
+      if (!mine.has(id) || done.has(id)) return;
+      done.add(id);
+      const pr = Number(c.profit) || 0;
+      net += pr; pr > 0 ? wins++ : losses++;
+      log((pr > 0 ? "WIN +$" : "LOSS $") + pr.toFixed(2) + " · #" + id, pr > 0 ? "ok" : "bad");
+      $("mtWins").textContent = wins;
+      $("mtLosses").textContent = losses;
+      $("mtNet").textContent = (net >= 0 ? "+$" : "-$") + Math.abs(net).toFixed(2);
+      $("mtNet").style.color = net >= 0 ? "var(--up)" : "var(--down)";
+    }
+  }
+
+  // ---------- Circles ----------
+  function renderCircles() {
+    const box = $("mtCircles");
+    if (!ticks.length) { box.innerHTML = ""; return; }
+    const digits = ticks.map(p => Math.round(p * Math.pow(10, dec)) % 10);
+    const cnt = Array(10).fill(0); digits.forEach(x => cnt[x]++);
+    const N = digits.length, mx = Math.max(...cnt), mn = Math.min(...cnt), cur = digits[N - 1];
+    box.innerHTML = cnt.map((c, i) => {
+      const col = c === mx ? "#3ddc97" : c === mn ? "#ff5c7a" : "#73c7ff";
+      const tx = c === mx ? "var(--up)" : c === mn ? "var(--down)" : "var(--muted)";
+      const fill = Math.max(3, mx ? c / mx * 100 : 0);
+      return `<div class="mt-dc${i === cur ? " cur" : ""}"><div class="mt-ring" style="background:conic-gradient(${col} ${fill}%,#1c2531 0)"><span>${i}</span></div><small style="color:${tx}">${(c / N * 100).toFixed(1)}%</small><i>▲</i></div>`;
+    }).join("");
+  }
+
+  // ---------- Quotes & buying ----------
+  function params(ct) {
+    const p = {
+      amount: Number(parseFloat($("mtStake").value).toFixed(2)),
+      basis: "stake", contract_type: ct, currency: "USD",
+      duration: parseInt($("mtTicks").value, 10), duration_unit: "t",
+      underlying_symbol: $("mtSymbol").value
+    };
+    const acc = accounts[parseInt($("mtAccount").value, 10) || 0];
+    if (acc && acc.currency) p.currency = acc.currency;
+    if (TYPES[type].digit) p.barrier = String(digit);
+    return p;
+  }
+
+  function setButtons(on) { $("mtBuyA").disabled = !on; $("mtBuyB").disabled = !on; }
+
+  function valid() {
+    const st = parseFloat($("mtStake").value), tk = parseInt($("mtTicks").value, 10);
+    return st >= 0.35 && tk >= 1 && tk <= 10;
+  }
+
+  function quote() {
+    clearTimeout(propTimer);
+    setButtons(false);
+    $("mtPayA").textContent = $("mtPayB").textContent = "…";
+    propTimer = setTimeout(() => {
+      propTimer = null;
+      if (!valid()) { $("mtPayA").textContent = $("mtPayB").textContent = "Check stake / ticks"; return; }
+      const t = TYPES[type];
+      [["a", t.a[0]], ["b", t.b[0]]].forEach(([side, ct]) => {
+        if (type === "ou" && ((side === "a" && digit === 9) || (side === "b" && digit === 0))) {
+          $(side === "a" ? "mtPayA" : "mtPayB").textContent = "Not available for " + digit;
+          return;
+        }
+        const id = send(Object.assign({ proposal: 1 }, params(ct)));
+        if (id !== null) propSide.set(id, side);
+      });
+    }, 300);
+  }
+
+  function buy(side) {
+    if (!valid()) return alert("Stake must be at least 0.35 and ticks 1–10.");
+    const t = TYPES[type], pair = side === "a" ? t.a : t.b;
+    const p = params(pair[0]);
+    const label = pair[1] + (t.digit ? " " + digit : "") + " · " + p.duration + "t";
+    const id = send({ buy: "1", price: p.amount, parameters: p });
+    if (id === null) return log("Not connected", "bad");
+    buySide.set(id, label);
+  }
+
+  function setType(t) {
+    type = t;
+    document.querySelectorAll(".mt-types button").forEach(b => b.classList.toggle("sel", b.dataset.t === t));
+    $("mtDigitWrap").style.display = TYPES[t].digit ? "block" : "none";
+    $("mtBuyA").firstChild.textContent = TYPES[t].a[1];
+    $("mtBuyB").firstChild.textContent = TYPES[t].b[1];
+    setDigit(digit);
+  }
+
+  function setDigit(d) {
+    digit = d;
+    document.querySelectorAll("#mtDigits button").forEach(b => b.classList.toggle("sel", +b.dataset.d === d));
+    quote();
+  }
+
+  // ---------- Events ----------
+  document.querySelectorAll(".mt-types button").forEach(b => b.onclick = () => setType(b.dataset.t));
+  document.querySelectorAll("#mtDigits button").forEach(b => b.onclick = () => setDigit(+b.dataset.d));
+  $("mtStake").oninput = quote;
+  $("mtTicks").oninput = quote;
+  $("mtBuyA").onclick = () => buy("a");
+  $("mtBuyB").onclick = () => buy("b");
+  $("mtClear").onclick = () => { $("mtLog").innerHTML = ""; };
+  $("mtSymbol").onchange = () => { localStorage.setItem("ld_mt_symbol", $("mtSymbol").value); subscribe(); quote(); };
+  $("mtAccount").onchange = () => { localStorage.setItem("ld_mt_account", $("mtAccount").value); connect(); };
+
+  window.addEventListener("beforeunload", () => { if (sock) { sock.onclose = null; sock.close(); } });
+  setType("eo");
 })();
 </script>
 </body>
