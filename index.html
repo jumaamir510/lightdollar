@@ -4492,5 +4492,2227 @@
   );
 })();
 </script>
+<!-- LIGHTDOLLAR CHARTS TAB -->
+<script
+  src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"
+  onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js'"
+></script>
+
+<style>
+  #ldChartsView {
+    display: none;
+    position: relative;
+    z-index: 1;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  .ld-chart-nav-tab {
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--line);
+  }
+
+  .ld-chart-nav-tab.active {
+    color: #062016;
+    background: var(--up);
+    border-color: var(--up);
+  }
+
+  .ld-charts-status {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .ld-charts-status.connected {
+    color: var(--up);
+  }
+
+  .ld-charts-status.disconnected {
+    color: var(--down);
+  }
+
+  .ld-charts-toolbar {
+    display: grid;
+    grid-template-columns:
+      minmax(200px, 1.5fr)
+      minmax(150px, 0.8fr)
+      minmax(170px, 0.9fr)
+      auto;
+    gap: 14px;
+    align-items: end;
+  }
+
+  .ld-charts-price {
+    color: var(--up);
+    font-family: ui-monospace, monospace;
+    font-size: clamp(32px, 7vw, 52px);
+    font-weight: 900;
+    text-align: center;
+    text-shadow: 0 0 24px rgba(61, 220, 151, 0.22);
+  }
+
+  .ld-ohlc-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ld-ohlc-item {
+    padding: 12px;
+    background: #0a1017;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .ld-ohlc-label {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .ld-ohlc-value {
+    margin-top: 5px;
+    font-family: ui-monospace, monospace;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .ld-main-chart-shell {
+    position: relative;
+    width: 100%;
+    height: 600px;
+    overflow: hidden;
+    background: #080e15;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  #ldCandlestickChart {
+    width: 100%;
+    height: 100%;
+  }
+
+  .ld-chart-credit {
+    margin-top: 7px;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+  }
+
+  .ld-chart-credit a {
+    color: var(--blue);
+    text-decoration: none;
+  }
+
+  .ld-chart-log {
+    height: 160px;
+  }
+
+  @media (max-width: 900px) {
+    .ld-charts-toolbar {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .ld-ohlc-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .ld-main-chart-shell {
+      height: 480px;
+    }
+  }
+
+  @media (max-width: 580px) {
+    .ld-charts-toolbar,
+    .ld-ohlc-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .ld-main-chart-shell {
+      height: 410px;
+    }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  if (window.__LIGHTDOLLAR_CHARTS_TAB__) {
+    return;
+  }
+
+  window.__LIGHTDOLLAR_CHARTS_TAB__ = true;
+
+  const CHART_MARKETS = [
+    { symbol: "R_10", label: "Volatility 10" },
+    { symbol: "1HZ10V", label: "Volatility 10 (1s)" },
+    { symbol: "R_25", label: "Volatility 25" },
+    { symbol: "1HZ25V", label: "Volatility 25 (1s)" },
+    { symbol: "R_50", label: "Volatility 50" },
+    { symbol: "1HZ50V", label: "Volatility 50 (1s)" },
+    { symbol: "R_75", label: "Volatility 75" },
+    { symbol: "1HZ75V", label: "Volatility 75 (1s)" },
+    { symbol: "R_100", label: "Volatility 100" },
+    { symbol: "1HZ100V", label: "Volatility 100 (1s)" },
+    { symbol: "stpRNG", label: "Step Index" },
+    { symbol: "JD10", label: "Jump 10" },
+    { symbol: "JD25", label: "Jump 25" },
+    { symbol: "JD50", label: "Jump 50" },
+    { symbol: "JD75", label: "Jump 75" },
+    { symbol: "JD100", label: "Jump 100" }
+  ];
+
+  const TIMEFRAMES = {
+    "60": "1 Minute",
+    "120": "2 Minutes",
+    "300": "5 Minutes",
+    "900": "15 Minutes",
+    "1800": "30 Minutes",
+    "3600": "1 Hour"
+  };
+
+  const landing =
+    document.getElementById("landing");
+
+  const hedgeView =
+    document.getElementById("desk");
+
+  const manualView =
+    document.getElementById("manualView");
+
+  const oldAnalysisView =
+    document.getElementById("ldAnalysisView") ||
+    document.getElementById("analysisView");
+
+  const signOutButton =
+    document.getElementById("btnOut");
+
+  const navActions =
+    signOutButton.parentElement;
+
+  const footer =
+    document.querySelector("footer");
+
+  let chartSocket = null;
+  let chartAccounts = [];
+  let chartOpening = false;
+  let chartConnected = false;
+  let chartGeneration = 0;
+  let chartRequestId = 1;
+  let chartSubscriptionId = null;
+  let chartPingTimer = null;
+  let chartReconnectTimer = null;
+  let chartManualClose = false;
+
+  let chart = null;
+  let candleSeries = null;
+  let candleMap = new Map();
+  let currentPipSize = 2;
+  let fitChartNext = true;
+
+  const historyRequests =
+    new Map();
+
+  /*
+   * CREATE CHARTS NAVIGATION BUTTON
+   */
+  const chartsTab =
+    document.createElement("button");
+
+  chartsTab.id =
+    "ldChartsTab";
+
+  chartsTab.type =
+    "button";
+
+  chartsTab.className =
+    "btn ld-chart-nav-tab";
+
+  chartsTab.textContent =
+    "Charts";
+
+  chartsTab.style.display =
+    "none";
+
+  navActions.insertBefore(
+    chartsTab,
+    signOutButton
+  );
+
+  /*
+   * CREATE CHARTS VIEW
+   */
+  const chartsView =
+    document.createElement("section");
+
+  chartsView.id =
+    "ldChartsView";
+
+  chartsView.innerHTML = `
+    <div class="card row">
+      <div>
+        <h2 style="margin:0">
+          Candlestick Charts
+        </h2>
+
+        <div class="ld-charts-status">
+          Historical and live candlesticks for LightDollar indices.
+          This uses a separate connection and will not interrupt trades.
+        </div>
+      </div>
+
+      <div class="row">
+        <span
+          class="ld-charts-status disconnected"
+          id="ldChartsConnectionStatus"
+        >
+          Not connected
+        </span>
+
+        <button
+          class="btn btn-ghost"
+          type="button"
+          id="ldChartsReconnect"
+        >
+          Reconnect
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ld-charts-toolbar">
+        <div>
+          <label>Charts account</label>
+
+          <select id="ldChartsAccount"></select>
+        </div>
+
+        <div>
+          <label>Index</label>
+
+          <select id="ldChartsSymbol"></select>
+        </div>
+
+        <div>
+          <label>Timeframe</label>
+
+          <select id="ldChartsTimeframe">
+            <option value="60" selected>
+              1 Minute
+            </option>
+
+            <option value="120">
+              2 Minutes
+            </option>
+
+            <option value="300">
+              5 Minutes
+            </option>
+
+            <option value="900">
+              15 Minutes
+            </option>
+
+            <option value="1800">
+              30 Minutes
+            </option>
+
+            <option value="3600">
+              1 Hour
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label>Feed</label>
+
+          <div
+            class="ld-charts-status"
+            id="ldChartsFeedStatus"
+          >
+            Waiting…
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="card ld-charts-price"
+      id="ldChartsLivePrice"
+    >
+      —
+    </div>
+
+    <div class="card">
+      <div class="ld-ohlc-grid">
+        <div class="ld-ohlc-item">
+          <div class="ld-ohlc-label">
+            Open
+          </div>
+
+          <div
+            class="ld-ohlc-value"
+            id="ldOpenValue"
+          >
+            —
+          </div>
+        </div>
+
+        <div class="ld-ohlc-item">
+          <div class="ld-ohlc-label">
+            High
+          </div>
+
+          <div
+            class="ld-ohlc-value ok"
+            id="ldHighValue"
+          >
+            —
+          </div>
+        </div>
+
+        <div class="ld-ohlc-item">
+          <div class="ld-ohlc-label">
+            Low
+          </div>
+
+          <div
+            class="ld-ohlc-value bad"
+            id="ldLowValue"
+          >
+            —
+          </div>
+        </div>
+
+        <div class="ld-ohlc-item">
+          <div class="ld-ohlc-label">
+            Close
+          </div>
+
+          <div
+            class="ld-ohlc-value"
+            id="ldCloseValue"
+          >
+            —
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ld-main-chart-shell">
+        <div id="ldCandlestickChart"></div>
+      </div>
+
+      <div class="ld-chart-credit">
+        Charts by
+        <a
+          href="https://www.tradingview.com/"
+          target="_blank"
+          rel="noopener"
+        >
+          TradingView Lightweight Charts™
+        </a>
+      </div>
+    </div>
+
+    <div class="warn">
+      Candlestick charts describe historical and live prices.
+      They do not guarantee or predict profitable trades.
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <strong>
+          Charts log
+        </strong>
+
+        <button
+          class="btn btn-ghost"
+          type="button"
+          id="ldChartsClearLog"
+        >
+          Clear
+        </button>
+      </div>
+
+      <div
+        class="log ld-chart-log"
+        id="ldChartsLog"
+      ></div>
+    </div>
+  `;
+
+  footer.parentNode.insertBefore(
+    chartsView,
+    footer
+  );
+
+  const accountSelector =
+    document.getElementById(
+      "ldChartsAccount"
+    );
+
+  const symbolSelector =
+    document.getElementById(
+      "ldChartsSymbol"
+    );
+
+  const timeframeSelector =
+    document.getElementById(
+      "ldChartsTimeframe"
+    );
+
+  /*
+   * NAVIGATION
+   */
+  function deactivateOtherTabs() {
+    navActions
+      .querySelectorAll(
+        ".ld-tab, .btn-tab, .ld-chart-nav-tab"
+      )
+      .forEach(function (button) {
+        button.classList.remove(
+          "active"
+        );
+      });
+  }
+
+  function hideChartsView() {
+    chartsView.style.display =
+      "none";
+
+    chartsTab.classList.remove(
+      "active"
+    );
+  }
+
+  function showChartsView() {
+    landing.style.display =
+      "none";
+
+    if (hedgeView) {
+      hedgeView.style.display =
+        "none";
+    }
+
+    if (manualView) {
+      manualView.style.display =
+        "none";
+    }
+
+    if (oldAnalysisView) {
+      oldAnalysisView.style.display =
+        "none";
+    }
+
+    chartsView.style.display =
+      "block";
+
+    deactivateOtherTabs();
+
+    chartsTab.classList.add(
+      "active"
+    );
+
+    initialiseCharts();
+
+    requestAnimationFrame(
+      function () {
+        resizeChart();
+
+        if (
+          !chartConnected &&
+          !chartOpening
+        ) {
+          connectChartSocket(
+            false
+          );
+        }
+      }
+    );
+  }
+
+  chartsTab.addEventListener(
+    "click",
+    showChartsView
+  );
+
+  /*
+   * Ensure existing tabs hide the Charts view.
+   */
+  Array.from(
+    navActions.querySelectorAll(
+      "button"
+    )
+  ).forEach(function (button) {
+    if (
+      button !== chartsTab &&
+      (
+        button.textContent.trim() ===
+          "Trade Bot" ||
+        button.textContent.trim() ===
+          "Manual Trading" ||
+        button.textContent.trim() ===
+          "Market Analysis"
+      )
+    ) {
+      button.addEventListener(
+        "click",
+        hideChartsView
+      );
+    }
+  });
+
+  function revealChartsTab() {
+    chartsTab.style.display =
+      "inline-block";
+  }
+
+  const loginObserver =
+    new MutationObserver(
+      function () {
+        if (
+          sessionStorage.getItem(
+            "ld_access"
+          ) ||
+          (
+            hedgeView &&
+            hedgeView.style.display ===
+              "block"
+          )
+        ) {
+          revealChartsTab();
+        }
+      }
+    );
+
+  if (hedgeView) {
+    loginObserver.observe(
+      hedgeView,
+      {
+        attributes: true,
+        attributeFilter: [
+          "style"
+        ]
+      }
+    );
+  }
+
+  if (
+    sessionStorage.getItem(
+      "ld_access"
+    )
+  ) {
+    revealChartsTab();
+  }
+
+  /*
+   * LOGGING AND API HELPERS
+   */
+  function chartLog(
+    message,
+    type
+  ) {
+    const box =
+      document.getElementById(
+        "ldChartsLog"
+      );
+
+    const line =
+      document.createElement(
+        "div"
+      );
+
+    line.className =
+      type || "info";
+
+    line.textContent =
+      "[" +
+      new Date()
+        .toLocaleTimeString() +
+      "] " +
+      message;
+
+    box.prepend(
+      line
+    );
+  }
+
+  function setConnectionStatus(
+    message,
+    type
+  ) {
+    const status =
+      document.getElementById(
+        "ldChartsConnectionStatus"
+      );
+
+    status.textContent =
+      message;
+
+    status.className =
+      "ld-charts-status " +
+      (
+        type || ""
+      );
+  }
+
+  function chartHeaders() {
+    return {
+      Authorization:
+        "Bearer " +
+        (
+          sessionStorage.getItem(
+            "ld_access"
+          ) || ""
+        ),
+      Accept:
+        "application/json",
+      "Content-Type":
+        "application/json"
+    };
+  }
+
+  async function fetchJson(
+    url,
+    options
+  ) {
+    const response =
+      await fetch(
+        url,
+        options
+      );
+
+    const text =
+      await response.text();
+
+    let data = {};
+
+    try {
+      data =
+        text
+          ? JSON.parse(
+              text
+            )
+          : {};
+    } catch (error) {
+      data = {
+        raw:
+          text.slice(
+            0,
+            160
+          )
+      };
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data.message ||
+        data.error ||
+        "HTTP " +
+        response.status
+      );
+    }
+
+    return data;
+  }
+
+  /*
+   * POPULATE SELECTORS
+   */
+  function populateChartMarkets() {
+    if (
+      symbolSelector.options.length
+    ) {
+      return;
+    }
+
+    const savedSymbol =
+      localStorage.getItem(
+        "ld_charts_symbol"
+      ) || "R_10";
+
+    CHART_MARKETS.forEach(
+      function (
+        market
+      ) {
+        const option =
+          document.createElement(
+            "option"
+          );
+
+        option.value =
+          market.symbol;
+
+        option.textContent =
+          market.label;
+
+        symbolSelector.appendChild(
+          option
+        );
+      }
+    );
+
+    symbolSelector.value =
+      CHART_MARKETS.some(
+        function (
+          market
+        ) {
+          return (
+            market.symbol ===
+            savedSymbol
+          );
+        }
+      )
+        ? savedSymbol
+        : "R_10";
+  }
+
+  async function loadChartAccounts() {
+    const token =
+      sessionStorage.getItem(
+        "ld_access"
+      );
+
+    if (!token) {
+      throw new Error(
+        "Log in to Deriv first."
+      );
+    }
+
+    const data =
+      await fetchJson(
+        "/proxy/accounts",
+        {
+          headers:
+            chartHeaders()
+        }
+      );
+
+    chartAccounts =
+      data &&
+      Array.isArray(
+        data.data
+      )
+        ? data.data
+        : [];
+
+    if (
+      !chartAccounts.length
+    ) {
+      throw new Error(
+        "No chart accounts returned."
+      );
+    }
+
+    const savedIndex =
+      parseInt(
+        localStorage.getItem(
+          "ld_charts_account"
+        ) || "0",
+        10
+      );
+
+    accountSelector.innerHTML =
+      "";
+
+    chartAccounts.forEach(
+      function (
+        account,
+        index
+      ) {
+        const option =
+          document.createElement(
+            "option"
+          );
+
+        const demo =
+          String(
+            account.account_type ||
+            ""
+          ).toLowerCase() ===
+          "demo";
+
+        option.value =
+          String(
+            index
+          );
+
+        option.textContent =
+          (
+            demo
+              ? "Demo "
+              : "Real "
+          ) +
+          account.account_id +
+          " (" +
+          (
+            account.currency ||
+            ""
+          ) +
+          ")";
+
+        accountSelector.appendChild(
+          option
+        );
+      }
+    );
+
+    accountSelector.value =
+      savedIndex >=
+        0 &&
+      savedIndex <
+        chartAccounts.length
+        ? String(
+            savedIndex
+          )
+        : "0";
+  }
+
+  /*
+   * TRADINGVIEW LIGHTWEIGHT CHART
+   */
+  function createChart() {
+    if (
+      chart
+    ) {
+      return;
+    }
+
+    if (
+      typeof LightweightCharts ===
+      "undefined"
+    ) {
+      chartLog(
+        "TradingView Lightweight Charts failed to load.",
+        "bad"
+      );
+
+      document.getElementById(
+        "ldChartsFeedStatus"
+      ).textContent =
+        "Chart library unavailable";
+
+      return;
+    }
+
+    const container =
+      document.getElementById(
+        "ldCandlestickChart"
+      );
+
+    chart =
+      LightweightCharts.createChart(
+        container,
+        {
+          layout: {
+            background: {
+              type:
+                LightweightCharts
+                  .ColorType.Solid,
+              color:
+                "#080e15"
+            },
+            textColor:
+              "#8b9bb0"
+          },
+          grid: {
+            vertLines: {
+              color:
+                "rgba(42,53,69,.32)"
+            },
+            horzLines: {
+              color:
+                "rgba(42,53,69,.32)"
+            }
+          },
+          crosshair: {
+            mode:
+              LightweightCharts
+                .CrosshairMode.Normal
+          },
+          rightPriceScale: {
+            borderColor:
+              "#2a3545"
+          },
+          timeScale: {
+            borderColor:
+              "#2a3545",
+            timeVisible:
+              true,
+            secondsVisible:
+              false,
+            rightOffset:
+              7,
+            barSpacing:
+              9
+          },
+          handleScroll: {
+            mouseWheel:
+              true,
+            pressedMouseMove:
+              true,
+            horzTouchDrag:
+              true,
+            vertTouchDrag:
+              true
+          },
+          handleScale: {
+            axisPressedMouseMove:
+              true,
+            mouseWheel:
+              true,
+            pinch:
+              true
+          }
+        }
+      );
+
+    candleSeries =
+      chart.addCandlestickSeries({
+        upColor:
+          "#3ddc97",
+        downColor:
+          "#ff5c7a",
+        borderUpColor:
+          "#3ddc97",
+        borderDownColor:
+          "#ff5c7a",
+        wickUpColor:
+          "#3ddc97",
+        wickDownColor:
+          "#ff5c7a",
+        priceLineVisible:
+          true,
+        lastValueVisible:
+          true
+      });
+
+    chart.subscribeCrosshairMove(
+      function (
+        parameter
+      ) {
+        if (
+          !parameter ||
+          !parameter.time ||
+          !parameter.seriesData
+        ) {
+          displayLatestOhlc();
+          return;
+        }
+
+        const candle =
+          parameter.seriesData.get(
+            candleSeries
+          );
+
+        if (
+          candle &&
+          candle.open !==
+            undefined
+        ) {
+          updateOhlcDisplay(
+            candle
+          );
+        }
+      }
+    );
+
+    resizeChart();
+  }
+
+  function resizeChart() {
+    if (
+      !chart
+    ) {
+      return;
+    }
+
+    const container =
+      document.getElementById(
+        "ldCandlestickChart"
+      );
+
+    if (
+      !container.clientWidth
+    ) {
+      return;
+    }
+
+    chart.resize(
+      container.clientWidth,
+      window.innerWidth <=
+        900
+        ? 480
+        : 600
+    );
+  }
+
+  function formatPrice(
+    value
+  ) {
+    const number =
+      Number(
+        value
+      );
+
+    return Number.isFinite(
+      number
+    )
+      ? number.toFixed(
+          currentPipSize
+        )
+      : "—";
+  }
+
+  function updateOhlcDisplay(
+    candle
+  ) {
+    document.getElementById(
+      "ldOpenValue"
+    ).textContent =
+      formatPrice(
+        candle.open
+      );
+
+    document.getElementById(
+      "ldHighValue"
+    ).textContent =
+      formatPrice(
+        candle.high
+      );
+
+    document.getElementById(
+      "ldLowValue"
+    ).textContent =
+      formatPrice(
+        candle.low
+      );
+
+    document.getElementById(
+      "ldCloseValue"
+    ).textContent =
+      formatPrice(
+        candle.close
+      );
+  }
+
+  function displayLatestOhlc() {
+    const candles =
+      Array.from(
+        candleMap.values()
+      ).sort(
+        function (
+          first,
+          second
+        ) {
+          return (
+            first.time -
+            second.time
+          );
+        }
+      );
+
+    if (
+      candles.length
+    ) {
+      updateOhlcDisplay(
+        candles[
+          candles.length -
+            1
+        ]
+      );
+    }
+  }
+
+  function renderCandles(
+    fit
+  ) {
+    if (
+      !candleSeries
+    ) {
+      return;
+    }
+
+    const candles =
+      Array.from(
+        candleMap.values()
+      ).sort(
+        function (
+          first,
+          second
+        ) {
+          return (
+            first.time -
+            second.time
+          );
+        }
+      );
+
+    candleSeries.setData(
+      candles
+    );
+
+    displayLatestOhlc();
+
+    if (
+      fit &&
+      candles.length
+    ) {
+      chart.timeScale()
+        .fitContent();
+    }
+  }
+
+  /*
+   * INITIALISE
+   */
+  let chartsInitialised =
+    false;
+
+  async function initialiseCharts() {
+    populateChartMarkets();
+    createChart();
+
+    if (
+      chartsInitialised
+    ) {
+      return;
+    }
+
+    chartsInitialised =
+      true;
+
+    try {
+      await loadChartAccounts();
+    } catch (error) {
+      chartsInitialised =
+        false;
+
+      setConnectionStatus(
+        "Account load failed",
+        "disconnected"
+      );
+
+      chartLog(
+        error.message,
+        "bad"
+      );
+    }
+  }
+
+  /*
+   * WEBSOCKET
+   */
+  function chartSend(
+    payload
+  ) {
+    if (
+      !chartSocket ||
+      chartSocket.readyState !==
+        WebSocket.OPEN
+    ) {
+      return null;
+    }
+
+    payload.req_id =
+      chartRequestId++;
+
+    chartSocket.send(
+      JSON.stringify(
+        payload
+      )
+    );
+
+    return payload.req_id;
+  }
+
+  async function connectChartSocket(
+    force
+  ) {
+    const token =
+      sessionStorage.getItem(
+        "ld_access"
+      );
+
+    if (!token) {
+      chartLog(
+        "Log in to Deriv first.",
+        "bad"
+      );
+
+      return;
+    }
+
+    if (
+      chartOpening
+    ) {
+      return;
+    }
+
+    if (
+      !force &&
+      chartSocket &&
+      chartSocket.readyState ===
+        WebSocket.OPEN
+    ) {
+      return;
+    }
+
+    chartOpening =
+      true;
+
+    clearTimeout(
+      chartReconnectTimer
+    );
+
+    try {
+      await initialiseCharts();
+
+      if (
+        !chartAccounts.length
+      ) {
+        await loadChartAccounts();
+      }
+
+      const accountIndex =
+        parseInt(
+          accountSelector.value,
+          10
+        ) || 0;
+
+      const account =
+        chartAccounts[
+          accountIndex
+        ];
+
+      const accountId =
+        account &&
+        account.account_id;
+
+      if (
+        !accountId
+      ) {
+        throw new Error(
+          "No charts account selected."
+        );
+      }
+
+      setConnectionStatus(
+        "Requesting chart OTP…",
+        ""
+      );
+
+      document.getElementById(
+        "ldChartsFeedStatus"
+      ).textContent =
+        "Requesting OTP…";
+
+      const otp =
+        await fetchJson(
+          "/proxy/accounts/" +
+          encodeURIComponent(
+            accountId
+          ) +
+          "/otp",
+          {
+            method:
+              "POST",
+            headers:
+              chartHeaders(),
+            body:
+              "{}"
+          }
+        );
+
+      const wsUrl =
+        otp &&
+        otp.data &&
+        otp.data.url;
+
+      if (
+        !wsUrl ||
+        !String(
+          wsUrl
+        ).startsWith(
+          "wss://"
+        )
+      ) {
+        throw new Error(
+          "Chart OTP did not return data.url."
+        );
+      }
+
+      openChartSocket(
+        wsUrl
+      );
+    } catch (error) {
+      chartConnected =
+        false;
+
+      setConnectionStatus(
+        "Connection failed",
+        "disconnected"
+      );
+
+      document.getElementById(
+        "ldChartsFeedStatus"
+      ).textContent =
+        error.message;
+
+      chartLog(
+        error.message,
+        "bad"
+      );
+    } finally {
+      chartOpening =
+        false;
+    }
+  }
+
+  function openChartSocket(
+    wsUrl
+  ) {
+    chartGeneration +=
+      1;
+
+    const generation =
+      chartGeneration;
+
+    if (
+      chartSocket
+    ) {
+      try {
+        chartSocket.onclose =
+          null;
+
+        chartSocket.close();
+      } catch (error) {}
+    }
+
+    clearInterval(
+      chartPingTimer
+    );
+
+    chartManualClose =
+      false;
+
+    chartConnected =
+      false;
+
+    chartSubscriptionId =
+      null;
+
+    chartSocket =
+      new WebSocket(
+        wsUrl
+      );
+
+    chartSocket.onopen =
+      function () {
+        if (
+          generation !==
+          chartGeneration
+        ) {
+          return;
+        }
+
+        chartConnected =
+          true;
+
+        setConnectionStatus(
+          "Charts connected",
+          "connected"
+        );
+
+        document.getElementById(
+          "ldChartsFeedStatus"
+        ).textContent =
+          "Loading candles…";
+
+        chartLog(
+          "Charts socket connected.",
+          "ok"
+        );
+
+        chartPingTimer =
+          setInterval(
+            function () {
+              chartSend({
+                ping:
+                  1
+              });
+            },
+            20000
+          );
+
+        subscribeChartMarket();
+      };
+
+    chartSocket.onmessage =
+      function (
+        event
+      ) {
+        if (
+          generation !==
+          chartGeneration
+        ) {
+          return;
+        }
+
+        let data;
+
+        try {
+          data =
+            JSON.parse(
+              event.data
+            );
+        } catch (error) {
+          return;
+        }
+
+        if (
+          data.error
+        ) {
+          handleChartError(
+            data
+          );
+
+          return;
+        }
+
+        if (
+          Array.isArray(
+            data.candles
+          )
+        ) {
+          handleHistoricalCandles(
+            data.candles
+          );
+        }
+
+        if (
+          data.history
+        ) {
+          handleHistoricalTicks(
+            data.history
+          );
+        }
+
+        if (
+          data.tick &&
+          data.tick.quote !==
+            undefined
+        ) {
+          if (
+            data.subscription &&
+            data.subscription.id
+          ) {
+            chartSubscriptionId =
+              data.subscription.id;
+          }
+
+          handleChartTick(
+            data.tick
+          );
+        }
+      };
+
+    chartSocket.onclose =
+      function (
+        event
+      ) {
+        if (
+          generation !==
+          chartGeneration
+        ) {
+          return;
+        }
+
+        clearInterval(
+          chartPingTimer
+        );
+
+        chartConnected =
+          false;
+
+        setConnectionStatus(
+          "Charts disconnected",
+          "disconnected"
+        );
+
+        document.getElementById(
+          "ldChartsFeedStatus"
+        ).textContent =
+          "Disconnected";
+
+        chartLog(
+          "Charts socket closed: " +
+          event.code,
+          "bad"
+        );
+
+        if (
+          !chartManualClose &&
+          sessionStorage.getItem(
+            "ld_access"
+          )
+        ) {
+          clearTimeout(
+            chartReconnectTimer
+          );
+
+          chartReconnectTimer =
+            setTimeout(
+              function () {
+                connectChartSocket(
+                  true
+                );
+              },
+              5000
+            );
+        }
+      };
+  }
+
+  function handleChartError(
+    data
+  ) {
+    const message =
+      data.error.message ||
+      data.error.code ||
+      "Chart error";
+
+    const requestType =
+      chartHistoryRequests.get(
+        data.req_id
+      );
+
+    chartHistoryRequests.delete(
+      data.req_id
+    );
+
+    if (
+      requestType ===
+      "candles"
+    ) {
+      chartLog(
+        "Candle history unavailable; building candles from historical ticks.",
+        "info"
+      );
+
+      requestTickHistory();
+      return;
+    }
+
+    chartLog(
+      message,
+      "bad"
+    );
+  }
+
+  /*
+   * MARKET SUBSCRIPTION AND HISTORY
+   */
+  function subscribeChartMarket() {
+    if (
+      !chartSocket ||
+      chartSocket.readyState !==
+        WebSocket.OPEN
+    ) {
+      return;
+    }
+
+    if (
+      chartSubscriptionId
+    ) {
+      chartSend({
+        forget:
+          chartSubscriptionId
+      });
+
+      chartSubscriptionId =
+        null;
+    }
+
+    candleMap.clear();
+
+    document.getElementById(
+      "ldChartsLivePrice"
+    ).textContent =
+      "—";
+
+    resetOhlcDisplay();
+
+    if (
+      candleSeries
+    ) {
+      candleSeries.setData(
+        []
+      );
+    }
+
+    localStorage.setItem(
+      "ld_charts_symbol",
+      symbolSelector.value
+    );
+
+    requestCandleHistory();
+
+    chartSend({
+      ticks:
+        symbolSelector.value,
+      subscribe:
+        1
+    });
+
+    chartLog(
+      "Subscribed to " +
+      symbolSelector.value +
+      " · " +
+      TIMEFRAMES[
+        timeframeSelector.value
+      ] +
+      ".",
+      "info"
+    );
+  }
+
+  function requestCandleHistory() {
+    if (
+      !chartSocket ||
+      chartSocket.readyState !==
+        WebSocket.OPEN
+    ) {
+      return;
+    }
+
+    candleMap.clear();
+
+    if (
+      candleSeries
+    ) {
+      candleSeries.setData(
+        []
+      );
+    }
+
+    document.getElementById(
+      "ldChartsFeedStatus"
+    ).textContent =
+      "Loading historical candles…";
+
+    const requestId =
+      chartSend({
+        ticks_history:
+          symbolSelector.value,
+        adjust_start_time:
+          1,
+        count:
+          1000,
+        end:
+          "latest",
+        granularity:
+          parseInt(
+            timeframeSelector.value,
+            10
+          ),
+        style:
+          "candles"
+      });
+
+    if (
+      requestId !==
+      null
+    ) {
+      chartHistoryRequests.set(
+        requestId,
+        "candles"
+      );
+    }
+  }
+
+  function requestTickHistory() {
+    const requestId =
+      chartSend({
+        ticks_history:
+          symbolSelector.value,
+        adjust_start_time:
+          1,
+        count:
+          5000,
+        end:
+          "latest",
+        style:
+          "ticks"
+      });
+
+    if (
+      requestId !==
+      null
+    ) {
+      chartHistoryRequests.set(
+        requestId,
+        "ticks"
+      );
+    }
+  }
+
+  function handleHistoricalCandles(
+    candles
+  ) {
+    candleMap.clear();
+
+    candles.forEach(
+      function (
+        candle
+      ) {
+        const time =
+          Number(
+            candle.epoch ||
+            candle.open_time ||
+            candle.time
+          );
+
+        const open =
+          Number(
+            candle.open
+          );
+
+        const high =
+          Number(
+            candle.high
+          );
+
+        const low =
+          Number(
+            candle.low
+          );
+
+        const close =
+          Number(
+            candle.close
+          );
+
+        if (
+          Number.isFinite(
+            time
+          ) &&
+          Number.isFinite(
+            open
+          ) &&
+          Number.isFinite(
+            high
+          ) &&
+          Number.isFinite(
+            low
+          ) &&
+          Number.isFinite(
+            close
+          )
+        ) {
+          candleMap.set(
+            time,
+            {
+              time:
+                time,
+              open:
+                open,
+              high:
+                high,
+              low:
+                low,
+              close:
+                close
+            }
+          );
+        }
+      }
+    );
+
+    renderCandles(
+      true
+    );
+
+    document.getElementById(
+      "ldChartsFeedStatus"
+    ).textContent =
+      "Historical candles loaded · live";
+
+    chartLog(
+      "Loaded " +
+      candleMap.size +
+      " candles.",
+      "ok"
+    );
+  }
+
+  function handleHistoricalTicks(
+    history
+  ) {
+    const prices =
+      Array.isArray(
+        history.prices
+      )
+        ? history.prices
+        : [];
+
+    const times =
+      Array.isArray(
+        history.times
+      )
+        ? history.times
+        : [];
+
+    candleMap.clear();
+
+    prices.forEach(
+      function (
+        price,
+        index
+      ) {
+        updateCandle(
+          Number(
+            price
+          ),
+          Number(
+            times[
+              index
+            ]
+          ),
+          false
+        );
+      }
+    );
+
+    renderCandles(
+      true
+    );
+
+    document.getElementById(
+      "ldChartsFeedStatus"
+    ).textContent =
+      "Candles built from historical ticks · live";
+
+    chartLog(
+      "Built " +
+      candleMap.size +
+      " candles from ticks.",
+      "ok"
+    );
+  }
+
+  function updateCandle(
+    quote,
+    epoch,
+    liveUpdate
+  ) {
+    if (
+      !Number.isFinite(
+        quote
+      ) ||
+      !Number.isFinite(
+        epoch
+      )
+    ) {
+      return;
+    }
+
+    const granularity =
+      parseInt(
+        timeframeSelector.value,
+        10
+      );
+
+    const time =
+      Math.floor(
+        epoch /
+        granularity
+      ) *
+      granularity;
+
+    let candle =
+      candleMap.get(
+        time
+      );
+
+    if (
+      !candle
+    ) {
+      candle = {
+        time:
+          time,
+        open:
+          quote,
+        high:
+          quote,
+        low:
+          quote,
+        close:
+          quote
+      };
+
+      candleMap.set(
+        time,
+        candle
+      );
+    } else {
+      candle.high =
+        Math.max(
+          candle.high,
+          quote
+        );
+
+      candle.low =
+        Math.min(
+          candle.low,
+          quote
+        );
+
+      candle.close =
+        quote;
+    }
+
+    if (
+      liveUpdate &&
+      candleSeries
+    ) {
+      candleSeries.update(
+        candle
+      );
+
+      updateOhlcDisplay(
+        candle
+      );
+    }
+  }
+
+  function handleChartTick(
+    tick
+  ) {
+    const quote =
+      Number(
+        tick.quote
+      );
+
+    const epoch =
+      Number(
+        tick.epoch
+      ) ||
+      Math.floor(
+        Date.now() /
+        1000
+      );
+
+    if (
+      Number.isFinite(
+        Number(
+          tick.pip_size
+        )
+      )
+    ) {
+      currentPipSize =
+        Number(
+          tick.pip_size
+        );
+    }
+
+    document.getElementById(
+      "ldChartsLivePrice"
+    ).textContent =
+      formatPrice(
+        quote
+      );
+
+    document.getElementById(
+      "ldChartsFeedStatus"
+    ).textContent =
+      "Receiving live ticks";
+
+    updateCandle(
+      quote,
+      epoch,
+      true
+    );
+  }
+
+  function resetOhlcDisplay() {
+    [
+      "ldOpenValue",
+      "ldHighValue",
+      "ldLowValue",
+      "ldCloseValue"
+    ].forEach(
+      function (
+        id
+      ) {
+        document.getElementById(
+          id
+        ).textContent =
+          "—";
+      }
+    );
+  }
+
+  /*
+   * EVENTS
+   */
+  document.getElementById(
+    "ldChartsReconnect"
+  ).addEventListener(
+    "click",
+    function () {
+      connectChartSocket(
+        true
+      );
+    }
+  );
+
+  accountSelector.addEventListener(
+    "change",
+    function () {
+      localStorage.setItem(
+        "ld_charts_account",
+        accountSelector.value
+      );
+
+      connectChartSocket(
+        true
+      );
+    }
+  );
+
+  symbolSelector.addEventListener(
+    "change",
+    function () {
+      subscribeChartMarket();
+    }
+  );
+
+  timeframeSelector.addEventListener(
+    "change",
+    function () {
+      localStorage.setItem(
+        "ld_charts_timeframe",
+        timeframeSelector.value
+      );
+
+      requestCandleHistory();
+    }
+  );
+
+  document.getElementById(
+    "ldChartsClearLog"
+  ).addEventListener(
+    "click",
+    function () {
+      document.getElementById(
+        "ldChartsLog"
+      ).innerHTML =
+        "";
+    }
+  );
+
+  window.addEventListener(
+    "resize",
+    function () {
+      if (
+        chartsView.style.display ===
+        "block"
+      ) {
+        resizeChart();
+      }
+    }
+  );
+
+  /*
+   * INITIALISE WHEN CHARTS TAB OPENS
+   */
+  let chartsInitialised =
+    false;
+
+  async function initialiseCharts() {
+    populateChartMarkets();
+
+    const savedTimeframe =
+      localStorage.getItem(
+        "ld_charts_timeframe"
+      );
+
+    if (
+      savedTimeframe &&
+      TIMEFRAMES[
+        savedTimeframe
+      ]
+    ) {
+      timeframeSelector.value =
+        savedTimeframe;
+    }
+
+    createChart();
+
+    if (
+      chartsInitialised
+    ) {
+      return;
+    }
+
+    chartsInitialised =
+      true;
+
+    try {
+      await loadChartAccounts();
+    } catch (error) {
+      chartsInitialised =
+        false;
+
+      setConnectionStatus(
+        "Account load failed",
+        "disconnected"
+      );
+
+      chartLog(
+        error.message,
+        "bad"
+      );
+    }
+  }
+
+  /*
+   * PUBLIC CLEANUP
+   */
+  window.addEventListener(
+    "beforeunload",
+    function () {
+      chartManualClose =
+        true;
+
+      clearTimeout(
+        chartReconnectTimer
+      );
+
+      clearInterval(
+        chartPingTimer
+      );
+
+      if (
+        chartSocket
+      ) {
+        try {
+          chartSocket.onclose =
+            null;
+
+          chartSocket.close();
+        } catch (error) {}
+      }
+    }
+  );
+})();
+</script>
 </body>
 </html>
