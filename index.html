@@ -6780,5 +6780,228 @@
   );
 })();
 </script>
+<!-- ===== CHART INDICATORS START ===== -->
+<style>
+  .ci-chip{display:inline-flex;gap:8px;align-items:center;padding:4px 10px;margin:8px 6px 0 0;border:1px solid;border-radius:999px;font-size:12px}
+  .ci-chip b{cursor:pointer;color:var(--down)}
+  .ci-pane{height:150px;width:100%;margin-top:8px;border-top:1px solid var(--line);position:relative}
+  .ci-label{position:absolute;top:4px;left:8px;z-index:3;font-size:11px;color:var(--muted)}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_IND__) return;
+  window.__LD_IND__ = true;
+
+  const $ = id => document.getElementById(id);
+  const DEF = {
+    sma:  { n: "SMA",       p: 20, pane: false },
+    ema:  { n: "EMA",       p: 50, pane: false },
+    bb:   { n: "Bollinger", p: 20, pane: false },
+    dc:   { n: "Donchian",  p: 20, pane: false },
+    rsi:  { n: "RSI",       p: 14, pane: true  },
+    macd: { n: "MACD",      p: 12, pane: true  }
+  };
+  const COLORS = ["#f5c15c", "#73c7ff", "#c084fc", "#fb923c", "#f472b6", "#a3e635"];
+  const H = { chart: null, bars: [] };
+  let list = [], ci = 0, sig = "", synced = false, creating = false;
+
+  // ---------- Connect to the Charts page automatically ----------
+  function norm(p) {
+    if (!p) return null;
+    if (p.open != null) return { time: p.time, open: +p.open, high: +p.high, low: +p.low, close: +p.close };
+    if (p.value != null) return { time: p.time, open: +p.value, high: +p.value, low: +p.value, close: +p.value };
+    return null;
+  }
+  function hookSeries(s) {
+    const sd = s.setData.bind(s), up = s.update.bind(s);
+    s.setData = d => { H.bars = (d || []).map(norm).filter(Boolean); sig = ""; return sd(d); };
+    s.update = p => {
+      const b = norm(p);
+      if (b) {
+        const l = H.bars[H.bars.length - 1];
+        if (l && l.time === b.time) H.bars[H.bars.length - 1] = b;
+        else if (!l || b.time > l.time) H.bars.push(b);
+      }
+      return up(p);
+    };
+    return s;
+  }
+  function hookLib() {
+    if (!window.LightweightCharts) { setTimeout(hookLib, 200); return; }
+    const orig = LightweightCharts.createChart;
+    if (orig.__ld) return;
+    const wrapped = function (el) {
+      const c = orig.apply(this, arguments);
+      if (el && el.id === "chChart") {
+        H.chart = c;
+        ["addCandlestickSeries", "addLineSeries"].forEach(k => {
+          const f = c[k].bind(c);
+          c[k] = o => { const s = f(o); return creating ? s : hookSeries(s); };
+        });
+      }
+      return c;
+    };
+    wrapped.__ld = true;
+    try { LightweightCharts.createChart = wrapped; } catch (e) {}
+  }
+  hookLib();
+
+  function opts() {
+    return {
+      autoSize: true,
+      layout: { background: { type: "solid", color: "transparent" }, textColor: "#8b9bb0", fontSize: 11 },
+      grid: { vertLines: { color: "rgba(255,255,255,.04)" }, horzLines: { color: "rgba(255,255,255,.05)" } },
+      rightPriceScale: { borderColor: "#2a3545" },
+      timeScale: { visible: false },
+      crosshair: { mode: 0 }
+    };
+  }
+  const line = (c, col, w, dash) => c.addLineSeries({
+    color: col, lineWidth: w || 2, lineStyle: dash ? 2 : 0,
+    priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false
+  });
+
+  // ---------- Maths ----------
+  function sma(a, n) { const o = a.map(() => null); for (let i = n - 1; i < a.length; i++) { let s = 0, ok = true; for (let j = i - n + 1; j <= i; j++) { if (a[j] == null) { ok = false; break; } s += a[j]; } if (ok) o[i] = s / n; } return o; }
+  function ema(a, n) { const o = a.map(() => null), k = 2 / (n + 1); let p = null, c = 0, s = 0; for (let i = 0; i < a.length; i++) { const v = a[i]; if (v == null) continue; if (p == null) { s += v; c++; if (c === n) { p = s / n; o[i] = p; } } else { p = v * k + p * (1 - k); o[i] = p; } } return o; }
+  function rsi(a, n) { const o = a.map(() => null); if (a.length <= n) return o; let g = 0, l = 0; for (let i = 1; i <= n; i++) { const d = a[i] - a[i - 1]; d > 0 ? g += d : l -= d; } g /= n; l /= n; o[n] = l === 0 ? 100 : 100 - 100 / (1 + g / l); for (let i = n + 1; i < a.length; i++) { const d = a[i] - a[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); } return o; }
+  const toLine = (t, a) => a.map((v, i) => v == null ? { time: t[i] } : { time: t[i], value: v });
+
+  // ---------- UI ----------
+  function build() {
+    const chartEl = $("chChart");
+    if (!chartEl) { setTimeout(build, 500); return; }
+    const card = chartEl.parentElement;
+    const ctl = document.createElement("div");
+    ctl.className = "card";
+    ctl.innerHTML = `
+      <div class="grid3">
+        <div><label>Indicator</label><select id="ciType">
+          <option value="sma">Moving Average (SMA)</option>
+          <option value="ema">Moving Average (EMA)</option>
+          <option value="bb">Bollinger Bands</option>
+          <option value="dc">Donchian Channels</option>
+          <option value="rsi">RSI</option>
+          <option value="macd">MACD (12, 26, 9)</option>
+        </select></div>
+        <div><label>Period</label><input id="ciPeriod" type="number" min="2" max="200" value="20"></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn btn-up" type="button" id="ciAdd" style="width:100%">+ Add indicator</button></div>
+      </div>
+      <div id="ciChips"></div>`;
+    card.parentNode.insertBefore(ctl, card);
+
+    const panes = document.createElement("div");
+    panes.id = "ciPanes";
+    chartEl.insertAdjacentElement("afterend", panes);
+
+    $("ciType").onchange = () => { $("ciPeriod").value = DEF[$("ciType").value].p; };
+    $("ciAdd").onclick = () => {
+      let p = parseInt($("ciPeriod").value, 10), t = $("ciType").value;
+      if (!(p >= 2 && p <= 200)) p = DEF[t].p;
+      add(t, p, true);
+    };
+
+    try { JSON.parse(localStorage.getItem("ld_ch_inds") || "[]").forEach(s => add(s.type, s.period, false)); } catch (e) {}
+    setInterval(update, 700);
+  }
+
+  function save() { localStorage.setItem("ld_ch_inds", JSON.stringify(list.map(i => ({ type: i.type, period: i.period })))); }
+
+  function add(type, period, store) {
+    if (!DEF[type]) return;
+    list.push({ id: Date.now() + Math.random(), type, period, color: COLORS[ci++ % COLORS.length], series: null, chart: null, el: null });
+    chips(); if (store) save(); sig = ""; update();
+  }
+
+  function remove(id) {
+    const i = list.findIndex(x => x.id === id); if (i < 0) return;
+    const ind = list[i];
+    if (ind.chart) { ind.chart.remove(); ind.el.remove(); }
+    else if (ind.series && H.chart) ind.series.forEach(s => { try { H.chart.removeSeries(s); } catch (e) {} });
+    list.splice(i, 1); chips(); save();
+  }
+  window.ciRemove = remove;
+
+  function chips() {
+    $("ciChips").innerHTML = list.map(i => {
+      const lb = DEF[i.type].n + (i.type === "macd" ? " 12,26,9" : i.type === "bb" ? " " + i.period + ",2" : " " + i.period);
+      return `<span class="ci-chip" style="border-color:${i.color};color:${i.color}">${lb} <b onclick="ciRemove(${i.id})">✕</b></span>`;
+    }).join("");
+  }
+
+  function ensure(ind) {
+    if (ind.series) return true;
+    const C = H.chart;
+    if (!C || !window.LightweightCharts) return false;
+    const col = ind.color;
+    creating = true;
+    try {
+      if (DEF[ind.type].pane) {
+        const el = document.createElement("div");
+        el.className = "ci-pane";
+        el.innerHTML = `<span class="ci-label">${DEF[ind.type].n}${ind.type === "macd" ? " (12, 26, 9)" : " " + ind.period}</span>`;
+        $("ciPanes").appendChild(el);
+        ind.el = el;
+        ind.chart = LightweightCharts.createChart(el, opts());
+        if (ind.type === "rsi") {
+          const s = line(ind.chart, col);
+          s.createPriceLine({ price: 70, color: "rgba(255,92,122,.5)", lineWidth: 1, lineStyle: 2 });
+          s.createPriceLine({ price: 30, color: "rgba(61,220,151,.5)", lineWidth: 1, lineStyle: 2 });
+          ind.series = [s];
+        } else {
+          ind.series = [ind.chart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }), line(ind.chart, "#73c7ff"), line(ind.chart, "#f5c15c")];
+        }
+      } else if (ind.type === "bb" || ind.type === "dc") {
+        ind.series = [line(C, col, 1), line(C, col, 1, true), line(C, col, 1)];
+      } else {
+        ind.series = [line(C, col)];
+      }
+    } finally { creating = false; }
+    return true;
+  }
+
+  function update() {
+    if (!H.chart) return;
+    const C = H.chart, bars = H.bars || [];
+    if (!synced) {
+      C.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r) list.forEach(i => { if (i.chart) i.chart.timeScale().setVisibleLogicalRange(r); }); });
+      synced = true;
+    }
+    if (!bars.length || !list.length) return;
+    const last = bars[bars.length - 1];
+    const ready = list.map(ensure).filter(Boolean).length;
+    const s = bars.length + "|" + last.time + "|" + last.close + "|" + last.high + "|" + last.low + "|" + list.length + "|" + ready;
+    if (s === sig) return; sig = s;
+
+    const t = bars.map(b => b.time), c = bars.map(b => b.close);
+    list.forEach(ind => {
+      if (!ind.series) return;
+      const n = ind.period;
+      if (ind.type === "sma") ind.series[0].setData(toLine(t, sma(c, n)));
+      else if (ind.type === "ema") ind.series[0].setData(toLine(t, ema(c, n)));
+      else if (ind.type === "bb") {
+        const m = sma(c, n), up = [], lo = [];
+        m.forEach((v, i) => { if (v == null) { up.push(null); lo.push(null); return; } let q = 0; for (let j = i - n + 1; j <= i; j++) q += (c[j] - v) ** 2; const sd = Math.sqrt(q / n); up.push(v + 2 * sd); lo.push(v - 2 * sd); });
+        ind.series[0].setData(toLine(t, up)); ind.series[1].setData(toLine(t, m)); ind.series[2].setData(toLine(t, lo));
+      } else if (ind.type === "dc") {
+        const up = [], mid = [], lo = [];
+        bars.forEach((b, i) => { if (i < n - 1) { up.push(null); mid.push(null); lo.push(null); return; } let hh = -Infinity, ll = Infinity; for (let j = i - n + 1; j <= i; j++) { hh = Math.max(hh, bars[j].high); ll = Math.min(ll, bars[j].low); } up.push(hh); lo.push(ll); mid.push((hh + ll) / 2); });
+        ind.series[0].setData(toLine(t, up)); ind.series[1].setData(toLine(t, mid)); ind.series[2].setData(toLine(t, lo));
+      } else if (ind.type === "rsi") ind.series[0].setData(toLine(t, rsi(c, n)));
+      else if (ind.type === "macd") {
+        const f = ema(c, 12), sl = ema(c, 26), m = f.map((v, i) => v == null || sl[i] == null ? null : v - sl[i]), sg = ema(m, 9);
+        ind.series[0].setData(m.map((v, i) => v == null || sg[i] == null ? { time: t[i] } : { time: t[i], value: v - sg[i], color: v - sg[i] >= 0 ? "rgba(61,220,151,.6)" : "rgba(255,92,122,.6)" }));
+        ind.series[1].setData(toLine(t, m)); ind.series[2].setData(toLine(t, sg));
+      }
+    });
+    const r = C.timeScale().getVisibleLogicalRange();
+    if (r) list.forEach(i => { if (i.chart) i.chart.timeScale().setVisibleLogicalRange(r); });
+  }
+
+  build();
+})();
+</script>
+<!-- ===== CHART INDICATORS END ===== -->
 </body>
 </html>
