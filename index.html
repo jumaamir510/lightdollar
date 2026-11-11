@@ -6789,12 +6789,18 @@
   .ld-indicator-builder {
     display: grid;
     grid-template-columns:
-      minmax(170px, 1.5fr)
+      minmax(180px, 1.5fr)
       minmax(100px, 0.7fr)
       minmax(100px, 0.7fr)
       auto;
     gap: 10px;
     align-items: end;
+  }
+
+  .ld-indicator-help {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 11px;
   }
 
   .ld-indicator-chips {
@@ -6860,12 +6866,6 @@
     border-radius: 10px;
   }
 
-  .ld-indicator-help {
-    margin-top: 8px;
-    color: var(--muted);
-    font-size: 11px;
-  }
-
   @media (max-width: 760px) {
     .ld-indicator-builder {
       grid-template-columns: 1fr;
@@ -6877,26 +6877,19 @@
 (function () {
   "use strict";
 
-  if (window.__LIGHTDOLLAR_FIXED_INDICATORS__) {
+  if (window.__LIGHTDOLLAR_FIXED_CHART_INDICATORS__) {
     return;
   }
 
-  window.__LIGHTDOLLAR_FIXED_INDICATORS__ = true;
+  window.__LIGHTDOLLAR_FIXED_CHART_INDICATORS__ = true;
 
+  /*
+   * This must match the ID in the current Charts section.
+   */
   const TARGET_CHART_IDS = [
     "ldcCandlestickChart",
     "ldCandlestickChart",
     "chChart"
-  ];
-
-  const COLORS = [
-    "#f5c15c",
-    "#73c7ff",
-    "#c084fc",
-    "#fb923c",
-    "#f472b6",
-    "#a3e635",
-    "#2ed8c3"
   ];
 
   const DEFINITIONS = {
@@ -6938,9 +6931,19 @@
     }
   };
 
-  const state = {
+  const COLORS = [
+    "#f5c15c",
+    "#73c7ff",
+    "#c084fc",
+    "#fb923c",
+    "#f472b6",
+    "#a3e635",
+    "#2ed8c3"
+  ];
+
+  const source = {
     chart: null,
-    sourceSeries: null,
+    series: null,
     bars: []
   };
 
@@ -6948,11 +6951,13 @@
   let indicators = [];
   let controlsBuilt = false;
   let libraryPatched = false;
-  let updateSignature = "";
+  let creatingIndicatorSeries = false;
+  let mainRangeListenerAdded = false;
   let updateTimer = null;
+  let updateSignature = "";
   let resizeObserver = null;
 
-  function findChartElement() {
+  function findTargetChartElement() {
     for (const id of TARGET_CHART_IDS) {
       const element = document.getElementById(id);
 
@@ -6965,7 +6970,11 @@
   }
 
   function normaliseBar(point) {
-    if (!point || point.time === undefined) {
+    if (
+      !point ||
+      point.time === undefined ||
+      point.time === null
+    ) {
       return null;
     }
 
@@ -7000,12 +7009,15 @@
   }
 
   function hookSourceSeries(series) {
-    if (!series || series.__ldIndicatorSource) {
+    if (
+      !series ||
+      series.__lightDollarIndicatorSource
+    ) {
       return series;
     }
 
-    series.__ldIndicatorSource = true;
-    state.sourceSeries = series;
+    series.__lightDollarIndicatorSource = true;
+    source.series = series;
 
     const originalSetData =
       series.setData.bind(series);
@@ -7014,17 +7026,16 @@
       series.update.bind(series);
 
     series.setData = function (data) {
-      state.bars = (data || [])
+      source.bars = (data || [])
         .map(normaliseBar)
         .filter(Boolean)
-        .sort(function (a, b) {
-          return Number(a.time) - Number(b.time);
+        .sort(function (first, second) {
+          return Number(first.time) - Number(second.time);
         });
 
       updateSignature = "";
 
-      const result =
-        originalSetData(data);
+      const result = originalSetData(data);
 
       setTimeout(updateIndicators, 0);
 
@@ -7032,33 +7043,32 @@
     };
 
     series.update = function (point) {
-      const bar =
-        normaliseBar(point);
+      const bar = normaliseBar(point);
 
       if (bar) {
         const last =
-          state.bars[state.bars.length - 1];
+          source.bars[source.bars.length - 1];
 
         if (
           last &&
           String(last.time) === String(bar.time)
         ) {
-          state.bars[
-            state.bars.length - 1
-          ] = bar;
-        } else {
-          state.bars.push(bar);
+          source.bars[source.bars.length - 1] = bar;
+        } else if (
+          !last ||
+          Number(bar.time) > Number(last.time)
+        ) {
+          source.bars.push(bar);
         }
 
-        if (state.bars.length > 10000) {
-          state.bars.shift();
+        if (source.bars.length > 10000) {
+          source.bars.shift();
         }
 
         updateSignature = "";
       }
 
-      const result =
-        originalUpdate(point);
+      const result = originalUpdate(point);
 
       setTimeout(updateIndicators, 0);
 
@@ -7095,10 +7105,7 @@
       return;
     }
 
-    function wrappedCreateChart(
-      container,
-      options
-    ) {
+    function patchedCreateChart(container) {
       const chart =
         originalCreateChart.apply(
           this,
@@ -7107,47 +7114,59 @@
 
       if (
         container &&
-        TARGET_CHART_IDS.includes(
-          container.id
-        )
+        TARGET_CHART_IDS.includes(container.id)
       ) {
-        state.chart = chart;
+        source.chart = chart;
 
-        const originalAddCandlestick =
-          chart.addCandlestickSeries.bind(chart);
+        [
+          "addCandlestickSeries",
+          "addLineSeries",
+          "addAreaSeries"
+        ].forEach(function (methodName) {
+          if (
+            typeof chart[methodName] !== "function"
+          ) {
+            return;
+          }
 
-        chart.addCandlestickSeries =
-          function (seriesOptions) {
+          const originalMethod =
+            chart[methodName].bind(chart);
+
+          chart[methodName] = function () {
             const series =
-              originalAddCandlestick(
-                seriesOptions
+              originalMethod.apply(
+                chart,
+                arguments
               );
 
-            if (!state.sourceSeries) {
+            if (
+              !creatingIndicatorSeries &&
+              !source.series
+            ) {
               hookSourceSeries(series);
             }
 
             return series;
           };
+        });
 
-        setTimeout(
-          function () {
-            buildControls();
-            updateIndicators();
-          },
-          0
-        );
+        setTimeout(function () {
+          buildControls();
+          ensureIndicatorSeries();
+          addMainRangeListener();
+          updateIndicators();
+        }, 0);
       }
 
       return chart;
     }
 
-    wrappedCreateChart.__lightDollarIndicatorsPatched =
+    patchedCreateChart.__lightDollarIndicatorsPatched =
       true;
 
     try {
       window.LightweightCharts.createChart =
-        wrappedCreateChart;
+        patchedCreateChart;
 
       libraryPatched = true;
     } catch (error) {
@@ -7156,6 +7175,37 @@
         error
       );
     }
+  }
+
+  function addMainRangeListener() {
+    if (
+      mainRangeListenerAdded ||
+      !source.chart
+    ) {
+      return;
+    }
+
+    source.chart
+      .timeScale()
+      .subscribeVisibleLogicalRangeChange(
+        function (range) {
+          if (!range) {
+            return;
+          }
+
+          indicators.forEach(function (indicator) {
+            if (indicator.chart) {
+              try {
+                indicator.chart
+                  .timeScale()
+                  .setVisibleLogicalRange(range);
+              } catch (error) {}
+            }
+          });
+        }
+      );
+
+    mainRangeListenerAdded = true;
   }
 
   function paneChartOptions() {
@@ -7168,37 +7218,29 @@
             window.LightweightCharts
               .ColorType.Solid,
 
-          color:
-            "#080e15"
+          color: "#080e15"
         },
 
-        textColor:
-          "#8b9bb0"
+        textColor: "#8b9bb0"
       },
 
       grid: {
         vertLines: {
-          color:
-            "rgba(255,255,255,.04)"
+          color: "rgba(255,255,255,.04)"
         },
 
         horzLines: {
-          color:
-            "rgba(255,255,255,.05)"
+          color: "rgba(255,255,255,.05)"
         }
       },
 
       rightPriceScale: {
-        borderColor:
-          "#2a3545"
+        borderColor: "#2a3545"
       },
 
       timeScale: {
-        visible:
-          false,
-
-        borderColor:
-          "#2a3545"
+        visible: false,
+        borderColor: "#2a3545"
       },
 
       crosshair: {
@@ -7208,28 +7250,16 @@
       },
 
       handleScroll: {
-        mouseWheel:
-          false,
-
-        pressedMouseMove:
-          false,
-
-        horzTouchDrag:
-          false,
-
-        vertTouchDrag:
-          false
+        mouseWheel: false,
+        pressedMouseMove: false,
+        horzTouchDrag: false,
+        vertTouchDrag: false
       },
 
       handleScale: {
-        axisPressedMouseMove:
-          false,
-
-        mouseWheel:
-          false,
-
-        pinch:
-          false
+        axisPressedMouseMove: false,
+        mouseWheel: false,
+        pinch: false
       }
     };
   }
@@ -7242,7 +7272,9 @@
   ) {
     return chart.addLineSeries({
       color: color,
-      lineWidth: width || 2,
+
+      lineWidth:
+        width || 2,
 
       lineStyle:
         dashed
@@ -7251,14 +7283,9 @@
           : window.LightweightCharts
               .LineStyle.Solid,
 
-      priceLineVisible:
-        false,
-
-      lastValueVisible:
-        true,
-
-      crosshairMarkerVisible:
-        false
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false
     });
   }
 
@@ -7268,7 +7295,7 @@
     }
 
     const chartElement =
-      findChartElement();
+      findTargetChartElement();
 
     if (!chartElement) {
       setTimeout(
@@ -7283,9 +7310,17 @@
       chartElement.parentElement;
 
     const chartCard =
-      chartShell.parentElement;
+      chartShell && chartShell.parentElement;
 
-    if (!chartCard) {
+    if (
+      !chartShell ||
+      !chartCard
+    ) {
+      setTimeout(
+        buildControls,
+        300
+      );
+
       return;
     }
 
@@ -7365,8 +7400,8 @@
       </div>
 
       <div class="ld-indicator-help">
-        Moving averages, Bollinger Bands and Donchian Channels appear over the
-        candles. RSI and MACD appear in separate panels below.
+        SMA, EMA, Bollinger Bands and Donchian Channels appear over the
+        candlestick chart. RSI and MACD appear in separate panels below it.
       </div>
 
       <div
@@ -7375,6 +7410,9 @@
       ></div>
     `;
 
+    /*
+     * Insert controls before the fixed chart shell.
+     */
     chartCard.insertBefore(
       controls,
       chartShell
@@ -7386,6 +7424,10 @@
     panes.id =
       "ldIndicatorPanes";
 
+    /*
+     * Important: insert panes after the chart shell,
+     * not inside the overflow-hidden chart shell.
+     */
     chartShell.insertAdjacentElement(
       "afterend",
       panes
@@ -7406,23 +7448,25 @@
         "ldIndicatorExtraWrap"
       );
 
+    function updateExtraVisibility() {
+      const definition =
+        DEFINITIONS[typeSelector.value];
+
+      periodInput.value =
+        definition.defaultPeriod;
+
+      extraWrap.style.display =
+        typeSelector.value === "bb"
+          ? "block"
+          : "none";
+    }
+
     typeSelector.addEventListener(
       "change",
-      function () {
-        const definition =
-          DEFINITIONS[
-            typeSelector.value
-          ];
-
-        periodInput.value =
-          definition.defaultPeriod;
-
-        extraWrap.style.display =
-          typeSelector.value === "bb"
-            ? "block"
-            : "none";
-      }
+      updateExtraVisibility
     );
+
+    updateExtraVisibility();
 
     document.getElementById(
       "ldAddIndicator"
@@ -7467,7 +7511,7 @@
           extra <= 0
         ) {
           extra =
-            2;
+            definition.defaultExtra || 2;
         }
 
         addIndicator(
@@ -7483,38 +7527,33 @@
 
     restoreIndicators();
 
-    resizeObserver =
-      new ResizeObserver(
-        function () {
-          resizePaneCharts();
-        }
-      );
+    if (
+      typeof ResizeObserver !== "undefined"
+    ) {
+      resizeObserver =
+        new ResizeObserver(
+          resizePaneCharts
+        );
 
-    resizeObserver.observe(
-      chartCard
-    );
+      resizeObserver.observe(
+        chartCard
+      );
+    }
   }
 
   function saveIndicators() {
-    const data =
-      indicators.map(
-        function (indicator) {
-          return {
-            type:
-              indicator.type,
-
-            period:
-              indicator.period,
-
-            extra:
-              indicator.extra
-          };
-        }
-      );
+    const saved =
+      indicators.map(function (indicator) {
+        return {
+          type: indicator.type,
+          period: indicator.period,
+          extra: indicator.extra
+        };
+      });
 
     localStorage.setItem(
       "ld_chart_indicators",
-      JSON.stringify(data)
+      JSON.stringify(saved)
     );
   }
 
@@ -7532,32 +7571,24 @@
       saved = [];
     }
 
-    saved.forEach(
-      function (item) {
-        if (
-          DEFINITIONS[
-            item.type
-          ]
-        ) {
-          addIndicator(
-            item.type,
-            Number(
-              item.period
-            ) ||
-            DEFINITIONS[
-              item.type
-            ].defaultPeriod,
-
-            Number(
-              item.extra
-            ) ||
-            2,
-
-            false
-          );
-        }
+    saved.forEach(function (item) {
+      if (!DEFINITIONS[item.type]) {
+        return;
       }
-    );
+
+      addIndicator(
+        item.type,
+
+        Number(item.period) ||
+          DEFINITIONS[item.type].defaultPeriod,
+
+        Number(item.extra) ||
+          DEFINITIONS[item.type].defaultExtra ||
+          2,
+
+        false
+      );
+    });
   }
 
   function addIndicator(
@@ -7566,11 +7597,7 @@
     extra,
     shouldSave
   ) {
-    if (
-      !DEFINITIONS[
-        type
-      ]
-    ) {
+    if (!DEFINITIONS[type]) {
       return;
     }
 
@@ -7581,55 +7608,35 @@
         "ld-indicator-" +
         indicatorCounter,
 
-      type:
-        type,
-
-      period:
-        period,
-
-      extra:
-        extra,
+      type: type,
+      period: period,
+      extra: extra,
 
       color:
         COLORS[
-          (
-            indicatorCounter -
-            1
-          ) %
+          (indicatorCounter - 1) %
           COLORS.length
         ],
 
-      series:
-        [],
-
-      chart:
-        null,
-
-      pane:
-        null,
-
-      card:
-        null
+      series: [],
+      chart: null,
+      pane: null,
+      card: null
     };
 
-    indicators.push(
-      indicator
-    );
+    indicators.push(indicator);
 
-    createIndicatorSeries(
+    ensureIndicatorSeriesFor(
       indicator
     );
 
     renderIndicatorChips();
 
-    if (
-      shouldSave
-    ) {
+    if (shouldSave) {
       saveIndicators();
     }
 
-    updateSignature =
-      "";
+    updateSignature = "";
 
     updateIndicators();
 
@@ -7639,188 +7646,180 @@
     );
   }
 
-  function createIndicatorSeries(
+  function ensureIndicatorSeries() {
+    indicators.forEach(
+      ensureIndicatorSeriesFor
+    );
+  }
+
+  function ensureIndicatorSeriesFor(
     indicator
   ) {
     if (
-      !state.chart
+      indicator.series.length ||
+      !source.chart
     ) {
       return;
     }
 
-    if (
-      indicator.type === "sma" ||
-      indicator.type === "ema"
-    ) {
-      indicator.series = [
-        addLineSeries(
-          state.chart,
-          indicator.color,
-          2,
-          false
-        )
-      ];
+    creatingIndicatorSeries = true;
 
-      return;
-    }
+    try {
+      if (
+        indicator.type === "sma" ||
+        indicator.type === "ema"
+      ) {
+        indicator.series = [
+          addLineSeries(
+            source.chart,
+            indicator.color,
+            2,
+            false
+          )
+        ];
 
-    if (
-      indicator.type === "bb" ||
-      indicator.type === "donchian"
-    ) {
-      indicator.series = [
-        addLineSeries(
-          state.chart,
-          indicator.color,
-          1,
-          false
-        ),
+        return;
+      }
 
-        addLineSeries(
-          state.chart,
-          indicator.color,
-          1,
-          true
-        ),
+      if (
+        indicator.type === "bb" ||
+        indicator.type === "donchian"
+      ) {
+        indicator.series = [
+          addLineSeries(
+            source.chart,
+            indicator.color,
+            1,
+            false
+          ),
 
-        addLineSeries(
-          state.chart,
-          indicator.color,
-          1,
-          false
-        )
-      ];
+          addLineSeries(
+            source.chart,
+            indicator.color,
+            1,
+            true
+          ),
 
-      return;
-    }
+          addLineSeries(
+            source.chart,
+            indicator.color,
+            1,
+            false
+          )
+        ];
 
-    const paneCard =
-      document.createElement("div");
+        return;
+      }
 
-    paneCard.className =
-      "ld-indicator-pane-card";
+      const paneCard =
+        document.createElement("div");
 
-    paneCard.innerHTML = `
-      <div class="ld-indicator-pane-header">
-        <span
-          class="ld-indicator-pane-title"
-          style="color:${indicator.color}"
-        >
-          ${
-            indicator.type === "macd"
-              ? "MACD (12, 26, 9)"
-              : "RSI " + indicator.period
-          }
-        </span>
+      paneCard.className =
+        "ld-indicator-pane-card";
 
-        <span class="note">
-          Synchronized with the candlestick chart
-        </span>
-      </div>
+      paneCard.innerHTML = `
+        <div class="ld-indicator-pane-header">
+          <span
+            class="ld-indicator-pane-title"
+            style="color:${indicator.color}"
+          >
+            ${
+              indicator.type === "macd"
+                ? "MACD (12, 26, 9)"
+                : "RSI " + indicator.period
+            }
+          </span>
 
-      <div class="ld-indicator-pane"></div>
-    `;
+          <span class="note">
+            Synchronized with the candlestick chart
+          </span>
+        </div>
 
-    document.getElementById(
-      "ldIndicatorPanes"
-    ).appendChild(
-      paneCard
-    );
+        <div class="ld-indicator-pane"></div>
+      `;
 
-    indicator.card =
-      paneCard;
-
-    indicator.pane =
-      paneCard.querySelector(
-        ".ld-indicator-pane"
+      document.getElementById(
+        "ldIndicatorPanes"
+      ).appendChild(
+        paneCard
       );
 
-    indicator.chart =
-      window.LightweightCharts.createChart(
-        indicator.pane,
-        paneChartOptions()
-      );
+      indicator.card =
+        paneCard;
 
-    if (
-      indicator.type === "rsi"
-    ) {
-      const rsiSeries =
-        addLineSeries(
-          indicator.chart,
-          indicator.color,
-          2,
-          false
+      indicator.pane =
+        paneCard.querySelector(
+          ".ld-indicator-pane"
         );
 
-      rsiSeries.createPriceLine({
-        price:
-          70,
+      indicator.chart =
+        window.LightweightCharts.createChart(
+          indicator.pane,
+          paneChartOptions()
+        );
 
-        color:
-          "rgba(255,92,122,.65)",
-
-        lineWidth:
-          1,
-
-        lineStyle:
-          window.LightweightCharts
-            .LineStyle.Dashed,
-
-        axisLabelVisible:
-          true,
-
-        title:
-          "70"
-      });
-
-      rsiSeries.createPriceLine({
-        price:
-          30,
-
-        color:
-          "rgba(61,220,151,.65)",
-
-        lineWidth:
-          1,
-
-        lineStyle:
-          window.LightweightCharts
-            .LineStyle.Dashed,
-
-        axisLabelVisible:
-          true,
-
-        title:
-          "30"
-      });
-
-      indicator.series = [
-        rsiSeries
-      ];
-    } else {
-      indicator.series = [
-        indicator.chart.addHistogramSeries({
-          priceLineVisible:
-            false,
-
-          lastValueVisible:
+      if (
+        indicator.type === "rsi"
+      ) {
+        const rsiLine =
+          addLineSeries(
+            indicator.chart,
+            indicator.color,
+            2,
             false
-        }),
+          );
 
-        addLineSeries(
-          indicator.chart,
-          "#73c7ff",
-          2,
-          false
-        ),
+        rsiLine.createPriceLine({
+          price: 70,
+          color: "rgba(255,92,122,.65)",
+          lineWidth: 1,
+          lineStyle:
+            window.LightweightCharts
+              .LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "70"
+        });
 
-        addLineSeries(
-          indicator.chart,
-          "#f5c15c",
-          2,
-          false
-        )
-      ];
+        rsiLine.createPriceLine({
+          price: 30,
+          color: "rgba(61,220,151,.65)",
+          lineWidth: 1,
+          lineStyle:
+            window.LightweightCharts
+              .LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "30"
+        });
+
+        indicator.series = [
+          rsiLine
+        ];
+      } else {
+        indicator.series = [
+          indicator.chart.addHistogramSeries({
+            priceLineVisible: false,
+            lastValueVisible: false
+          }),
+
+          addLineSeries(
+            indicator.chart,
+            "#73c7ff",
+            2,
+            false
+          ),
+
+          addLineSeries(
+            indicator.chart,
+            "#f5c15c",
+            2,
+            false
+          )
+        ];
+      }
+
+      addMainRangeListener();
+    } finally {
+      creatingIndicatorSeries = false;
     }
   }
 
@@ -7828,50 +7827,31 @@
     indicatorId
   ) {
     const index =
-      indicators.findIndex(
-        function (indicator) {
-          return (
-            indicator.id ===
-            indicatorId
-          );
-        }
-      );
+      indicators.findIndex(function (indicator) {
+        return indicator.id === indicatorId;
+      });
 
-    if (
-      index < 0
-    ) {
+    if (index < 0) {
       return;
     }
 
     const indicator =
-      indicators[
-        index
-      ];
+      indicators[index];
 
-    if (
-      indicator.chart
-    ) {
+    if (indicator.chart) {
       try {
         indicator.chart.remove();
       } catch (error) {}
 
-      if (
-        indicator.card
-      ) {
+      if (indicator.card) {
         indicator.card.remove();
       }
-    } else if (
-      state.chart
-    ) {
-      indicator.series.forEach(
-        function (series) {
-          try {
-            state.chart.removeSeries(
-              series
-            );
-          } catch (error) {}
-        }
-      );
+    } else if (source.chart) {
+      indicator.series.forEach(function (series) {
+        try {
+          source.chart.removeSeries(series);
+        } catch (error) {}
+      });
     }
 
     indicators.splice(
@@ -7880,11 +7860,9 @@
     );
 
     renderIndicatorChips();
-
     saveIndicators();
 
-    updateSignature =
-      "";
+    updateSignature = "";
   }
 
   function renderIndicatorChips() {
@@ -7893,158 +7871,123 @@
         "ldIndicatorChips"
       );
 
-    if (
-      !container
-    ) {
+    if (!container) {
       return;
     }
 
-    container.innerHTML =
-      "";
+    container.innerHTML = "";
 
-    indicators.forEach(
-      function (indicator) {
-        const chip =
-          document.createElement(
-            "span"
-          );
+    indicators.forEach(function (indicator) {
+      const chip =
+        document.createElement("span");
 
-        chip.className =
-          "ld-indicator-chip";
+      chip.className =
+        "ld-indicator-chip";
 
-        chip.style.color =
-          indicator.color;
+      chip.style.color =
+        indicator.color;
 
-        chip.style.borderColor =
-          indicator.color;
+      chip.style.borderColor =
+        indicator.color;
 
-        let label =
-          DEFINITIONS[
-            indicator.type
-          ].name;
+      let label =
+        DEFINITIONS[indicator.type].name;
 
-        if (
-          indicator.type === "macd"
-        ) {
-          label +=
-            " 12,26,9";
-        } else if (
-          indicator.type === "bb"
-        ) {
-          label +=
-            " " +
-            indicator.period +
-            "," +
-            indicator.extra;
-        } else {
-          label +=
-            " " +
-            indicator.period;
-        }
-
-        const text =
-          document.createElement(
-            "span"
-          );
-
-        text.textContent =
-          label;
-
-        const removeButton =
-          document.createElement(
-            "button"
-          );
-
-        removeButton.type =
-          "button";
-
-        removeButton.textContent =
-          "✕";
-
-        removeButton.title =
-          "Remove " +
-          label;
-
-        removeButton.addEventListener(
-          "click",
-          function () {
-            removeIndicator(
-              indicator.id
-            );
-          }
-        );
-
-        chip.appendChild(
-          text
-        );
-
-        chip.appendChild(
-          removeButton
-        );
-
-        container.appendChild(
-          chip
-        );
+      if (indicator.type === "macd") {
+        label += " 12,26,9";
+      } else if (indicator.type === "bb") {
+        label +=
+          " " +
+          indicator.period +
+          "," +
+          indicator.extra;
+      } else {
+        label +=
+          " " +
+          indicator.period;
       }
-    );
+
+      const text =
+        document.createElement("span");
+
+      text.textContent =
+        label;
+
+      const removeButton =
+        document.createElement("button");
+
+      removeButton.type =
+        "button";
+
+      removeButton.textContent =
+        "✕";
+
+      removeButton.title =
+        "Remove " + label;
+
+      removeButton.addEventListener(
+        "click",
+        function () {
+          removeIndicator(
+            indicator.id
+          );
+        }
+      );
+
+      chip.appendChild(text);
+      chip.appendChild(removeButton);
+
+      container.appendChild(chip);
+    });
   }
 
   function resizePaneCharts() {
-    indicators.forEach(
-      function (indicator) {
-        if (
-          indicator.chart &&
-          indicator.pane &&
-          indicator.pane.clientWidth
-        ) {
-          indicator.chart.resize(
-            indicator.pane.clientWidth,
-            210
-          );
-        }
+    indicators.forEach(function (indicator) {
+      if (
+        indicator.chart &&
+        indicator.pane &&
+        indicator.pane.clientWidth
+      ) {
+        indicator.chart.resize(
+          indicator.pane.clientWidth,
+          210
+        );
       }
-    );
+    });
   }
 
   function synchronisePaneRanges() {
-    if (
-      !state.chart
-    ) {
+    if (!source.chart) {
       return;
     }
 
     const range =
-      state.chart.timeScale()
+      source.chart
+        .timeScale()
         .getVisibleLogicalRange();
 
-    if (
-      !range
-    ) {
+    if (!range) {
       return;
     }
 
-    indicators.forEach(
-      function (indicator) {
-        if (
+    indicators.forEach(function (indicator) {
+      if (indicator.chart) {
+        try {
           indicator.chart
-        ) {
-          try {
-            indicator.chart.timeScale()
-              .setVisibleLogicalRange(
-                range
-              );
-          } catch (error) {}
-        }
+            .timeScale()
+            .setVisibleLogicalRange(range);
+        } catch (error) {}
       }
-    );
+    });
   }
 
-  function closes() {
-    return state.bars.map(
-      function (bar) {
-        return bar.close;
-      }
-    );
+  /*
+   * INDICATOR MATH
+   */
+  function closingPrices() {
+    return source.bars.map(function (bar) {
+      return bar.close;
+    });
   }
 
   function calculateSma(
@@ -8052,39 +7995,25 @@
     period
   ) {
     const result =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     for (
-      let index =
-        period - 1;
-      index <
-        values.length;
+      let index = period - 1;
+      index < values.length;
       index += 1
     ) {
-      let total =
-        0;
+      let total = 0;
 
       for (
-        let offset =
-          0;
-        offset <
-          period;
+        let offset = 0;
+        offset < period;
         offset += 1
       ) {
-        total +=
-          values[
-            index -
-            offset
-          ];
+        total += values[index - offset];
       }
 
-      result[
-        index
-      ] =
-        total /
-        period;
+      result[index] =
+        total / period;
     }
 
     return result;
@@ -8095,71 +8024,45 @@
     period
   ) {
     const result =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     if (
-      values.length <
-      period
+      values.length < period
     ) {
       return result;
     }
 
-    let total =
-      0;
+    let total = 0;
 
     for (
-      let index =
-        0;
-      index <
-        period;
+      let index = 0;
+      index < period;
       index += 1
     ) {
-      total +=
-        values[
-          index
-        ];
+      total += values[index];
     }
 
     let previous =
-      total /
-      period;
+      total / period;
 
-    result[
-      period -
-      1
-    ] =
+    result[period - 1] =
       previous;
 
     const multiplier =
-      2 /
-      (
-        period +
-        1
-      );
+      2 / (period + 1);
 
     for (
-      let index =
-        period;
-      index <
-        values.length;
+      let index = period;
+      index < values.length;
       index += 1
     ) {
       previous =
-        values[
-          index
-        ] *
+        values[index] *
           multiplier +
         previous *
-          (
-            1 -
-            multiplier
-          );
+          (1 - multiplier);
 
-      result[
-        index
-      ] =
+      result[index] =
         previous;
     }
 
@@ -8169,135 +8072,77 @@
   function standardDeviation(
     values
   ) {
-    if (
-      !values.length
-    ) {
+    if (!values.length) {
       return 0;
     }
 
     const average =
-      values.reduce(
-        function (
-          total,
-          value
-        ) {
-          return (
-            total +
-            value
-          );
-        },
-        0
-      ) /
-      values.length;
+      values.reduce(function (total, value) {
+        return total + value;
+      }, 0) / values.length;
 
     const variance =
-      values.reduce(
-        function (
-          total,
-          value
-        ) {
-          return (
-            total +
-            Math.pow(
-              value -
-              average,
-              2
-            )
-          );
-        },
-        0
-      ) /
-      values.length;
+      values.reduce(function (total, value) {
+        return (
+          total +
+          Math.pow(
+            value - average,
+            2
+          )
+        );
+      }, 0) / values.length;
 
-    return Math.sqrt(
-      variance
-    );
+    return Math.sqrt(variance);
   }
 
   function calculateBollinger(
     values,
     period,
-    deviationMultiplier
+    multiplier
   ) {
     const upper =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     const middle =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     const lower =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     for (
-      let index =
-        period - 1;
-      index <
-        values.length;
+      let index = period - 1;
+      index < values.length;
       index += 1
     ) {
       const sample =
         values.slice(
-          index -
-          period +
-          1,
-          index +
-          1
+          index - period + 1,
+          index + 1
         );
 
       const average =
-        sample.reduce(
-          function (
-            total,
-            value
-          ) {
-            return (
-              total +
-              value
-            );
-          },
-          0
-        ) /
-        period;
+        sample.reduce(function (total, value) {
+          return total + value;
+        }, 0) / period;
 
       const width =
-        standardDeviation(
-          sample
-        ) *
-        deviationMultiplier;
+        standardDeviation(sample) *
+        multiplier;
 
-      upper[
-        index
-      ] =
-        average +
-        width;
+      upper[index] =
+        average + width;
 
-      middle[
-        index
-      ] =
+      middle[index] =
         average;
 
-      lower[
-        index
-      ] =
-        average -
-        width;
+      lower[index] =
+        average - width;
     }
 
     return {
-      upper:
-        upper,
-
-      middle:
-        middle,
-
-      lower:
-        lower
+      upper: upper,
+      middle: middle,
+      lower: lower
     };
   }
 
@@ -8306,85 +8151,55 @@
     period
   ) {
     const upper =
-      new Array(
-        bars.length
-      ).fill(null);
+      new Array(bars.length).fill(null);
 
     const middle =
-      new Array(
-        bars.length
-      ).fill(null);
+      new Array(bars.length).fill(null);
 
     const lower =
-      new Array(
-        bars.length
-      ).fill(null);
+      new Array(bars.length).fill(null);
 
     for (
-      let index =
-        period - 1;
-      index <
-        bars.length;
+      let index = period - 1;
+      index < bars.length;
       index += 1
     ) {
       const sample =
         bars.slice(
-          index -
-          period +
-          1,
-          index +
-          1
+          index - period + 1,
+          index + 1
         );
 
       const highest =
         Math.max.apply(
           null,
-          sample.map(
-            function (bar) {
-              return bar.high;
-            }
-          )
+          sample.map(function (bar) {
+            return bar.high;
+          })
         );
 
       const lowest =
         Math.min.apply(
           null,
-          sample.map(
-            function (bar) {
-              return bar.low;
-            }
-          )
+          sample.map(function (bar) {
+            return bar.low;
+          })
         );
 
-      upper[
-        index
-      ] =
+      upper[index] =
         highest;
 
-      middle[
-        index
-      ] =
-        (
-          highest +
-          lowest
-        ) /
-        2;
+      middle[index] =
+        (highest + lowest) / 2;
 
-      lower[
-        index
-      ] =
+      lower[index] =
         lowest;
     }
 
     return {
-      upper:
-        upper,
-
-      middle:
-        middle,
-
-      lower:
-        lower
+      upper: upper,
+      middle: middle,
+      lower: lower
     };
   }
 
@@ -8393,66 +8208,42 @@
     period
   ) {
     const result =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     if (
-      values.length <=
-      period
+      values.length <= period
     ) {
       return result;
     }
 
-    let gains =
-      0;
-
-    let losses =
-      0;
+    let gains = 0;
+    let losses = 0;
 
     for (
-      let index =
-        1;
-      index <=
-        period;
+      let index = 1;
+      index <= period;
       index += 1
     ) {
       const change =
-        values[
-          index
-        ] -
-        values[
-          index -
-          1
-        ];
+        values[index] -
+        values[index - 1];
 
-      if (
-        change >
-        0
-      ) {
-        gains +=
-          change;
+      if (change > 0) {
+        gains += change;
       } else {
         losses +=
-          Math.abs(
-            change
-          );
+          Math.abs(change);
       }
     }
 
     let averageGain =
-      gains /
-      period;
+      gains / period;
 
     let averageLoss =
-      losses /
-      period;
+      losses / period;
 
-    result[
-      period
-    ] =
-      averageLoss ===
-        0
+    result[period] =
+      averageLoss === 0
         ? 100
         : 100 -
           100 /
@@ -8463,43 +8254,28 @@
             );
 
     for (
-      let index =
-        period +
-        1;
-      index <
-        values.length;
+      let index = period + 1;
+      index < values.length;
       index += 1
     ) {
       const change =
-        values[
-          index
-        ] -
-        values[
-          index -
-          1
-        ];
+        values[index] -
+        values[index - 1];
 
       const gain =
-        change >
-          0
+        change > 0
           ? change
           : 0;
 
       const loss =
-        change <
-          0
-          ? Math.abs(
-              change
-            )
+        change < 0
+          ? Math.abs(change)
           : 0;
 
       averageGain =
         (
           averageGain *
-          (
-            period -
-            1
-          ) +
+          (period - 1) +
           gain
         ) /
         period;
@@ -8507,19 +8283,13 @@
       averageLoss =
         (
           averageLoss *
-          (
-            period -
-            1
-          ) +
+          (period - 1) +
           loss
         ) /
         period;
 
-      result[
-        index
-      ] =
-        averageLoss ===
-          0
+      result[index] =
+        averageLoss === 0
           ? 100
           : 100 -
             100 /
@@ -8534,108 +8304,67 @@
   }
 
   function calculateMacd(
-    values,
-    fastPeriod,
-    slowPeriod,
-    signalPeriod
+    values
   ) {
     const fast =
       calculateEma(
         values,
-        fastPeriod
+        12
       );
 
     const slow =
       calculateEma(
         values,
-        slowPeriod
+        26
       );
 
     const line =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
     for (
-      let index =
-        0;
-      index <
-        values.length;
+      let index = 0;
+      index < values.length;
       index += 1
     ) {
       if (
-        fast[
-          index
-        ] !==
-          null &&
-        slow[
-          index
-        ] !==
-          null
+        fast[index] !== null &&
+        slow[index] !== null
       ) {
-        line[
-          index
-        ] =
-          fast[
-            index
-          ] -
-          slow[
-            index
-          ];
+        line[index] =
+          fast[index] -
+          slow[index];
       }
     }
 
-    const validMacd =
-      [];
+    const compactValues = [];
+    const compactIndexes = [];
 
-    const validIndexes =
-      [];
-
-    line.forEach(
-      function (
-        value,
-        index
+    line.forEach(function (value, index) {
+      if (
+        value !== null &&
+        Number.isFinite(value)
       ) {
-        if (
-          value !==
-            null &&
-          Number.isFinite(
-            value
-          )
-        ) {
-          validMacd.push(
-            value
-          );
-
-          validIndexes.push(
-            index
-          );
-        }
+        compactValues.push(value);
+        compactIndexes.push(index);
       }
-    );
+    });
 
-    const signalCompact =
+    const compactSignal =
       calculateEma(
-        validMacd,
-        signalPeriod
+        compactValues,
+        9
       );
 
     const signal =
-      new Array(
-        values.length
-      ).fill(null);
+      new Array(values.length).fill(null);
 
-    signalCompact.forEach(
-      function (
-        value,
-        compactIndex
-      ) {
+    compactSignal.forEach(
+      function (value, compactIndex) {
         if (
-          value !==
-            null
+          value !== null
         ) {
           signal[
-            validIndexes[
+            compactIndexes[
               compactIndex
             ]
           ] =
@@ -8645,87 +8374,54 @@
     );
 
     const histogram =
-      line.map(
-        function (
-          value,
-          index
+      line.map(function (value, index) {
+        if (
+          value === null ||
+          signal[index] === null
         ) {
-          if (
-            value ===
-              null ||
-            signal[
-              index
-            ] ===
-              null
-          ) {
-            return null;
-          }
-
-          return (
-            value -
-            signal[
-              index
-            ]
-          );
+          return null;
         }
-      );
+
+        return (
+          value -
+          signal[index]
+        );
+      });
 
     return {
-      line:
-        line,
-
-      signal:
-        signal,
-
-      histogram:
-        histogram
+      line: line,
+      signal: signal,
+      histogram: histogram
     };
   }
 
-  function lineData(
+  function toLineData(
     bars,
     values
   ) {
     return values
-      .map(
-        function (
-          value,
-          index
+      .map(function (value, index) {
+        if (
+          value === null ||
+          !Number.isFinite(value) ||
+          !bars[index]
         ) {
-          if (
-            value ===
-              null ||
-            !Number.isFinite(
-              value
-            ) ||
-            !bars[
-              index
-            ]
-          ) {
-            return null;
-          }
-
-          return {
-            time:
-              bars[
-                index
-              ].time,
-
-            value:
-              value
-          };
+          return null;
         }
-      )
-      .filter(
-        Boolean
-      );
+
+        return {
+          time: bars[index].time,
+          value: value
+        };
+      })
+      .filter(Boolean);
   }
 
   function renderIndicator(
     indicator
   ) {
     const bars =
-      state.bars;
+      source.bars;
 
     if (
       !bars.length ||
@@ -8733,9 +8429,7 @@
     ) {
       indicator.series.forEach(
         function (series) {
-          series.setData(
-            []
-          );
+          series.setData([]);
         }
       );
 
@@ -8743,16 +8437,13 @@
     }
 
     const closeValues =
-      closes();
+      closingPrices();
 
     if (
-      indicator.type ===
-      "sma"
+      indicator.type === "sma"
     ) {
-      indicator.series[
-        0
-      ].setData(
-        lineData(
+      indicator.series[0].setData(
+        toLineData(
           bars,
           calculateSma(
             closeValues,
@@ -8761,13 +8452,10 @@
         )
       );
     } else if (
-      indicator.type ===
-      "ema"
+      indicator.type === "ema"
     ) {
-      indicator.series[
-        0
-      ].setData(
-        lineData(
+      indicator.series[0].setData(
+        toLineData(
           bars,
           calculateEma(
             closeValues,
@@ -8776,8 +8464,7 @@
         )
       );
     } else if (
-      indicator.type ===
-      "bb"
+      indicator.type === "bb"
     ) {
       const result =
         calculateBollinger(
@@ -8786,35 +8473,28 @@
           indicator.extra
         );
 
-      indicator.series[
-        0
-      ].setData(
-        lineData(
+      indicator.series[0].setData(
+        toLineData(
           bars,
           result.upper
         )
       );
 
-      indicator.series[
-        1
-      ].setData(
-        lineData(
+      indicator.series[1].setData(
+        toLineData(
           bars,
           result.middle
         )
       );
 
-      indicator.series[
-        2
-      ].setData(
-        lineData(
+      indicator.series[2].setData(
+        toLineData(
           bars,
           result.lower
         )
       );
     } else if (
-      indicator.type ===
-      "donchian"
+      indicator.type === "donchian"
     ) {
       const result =
         calculateDonchian(
@@ -8822,40 +8502,31 @@
           indicator.period
         );
 
-      indicator.series[
-        0
-      ].setData(
-        lineData(
+      indicator.series[0].setData(
+        toLineData(
           bars,
           result.upper
         )
       );
 
-      indicator.series[
-        1
-      ].setData(
-        lineData(
+      indicator.series[1].setData(
+        toLineData(
           bars,
           result.middle
         )
       );
 
-      indicator.series[
-        2
-      ].setData(
-        lineData(
+      indicator.series[2].setData(
+        toLineData(
           bars,
           result.lower
         )
       );
     } else if (
-      indicator.type ===
-      "rsi"
+      indicator.type === "rsi"
     ) {
-      indicator.series[
-        0
-      ].setData(
-        lineData(
+      indicator.series[0].setData(
+        toLineData(
           bars,
           calculateRsi(
             closeValues,
@@ -8864,74 +8535,45 @@
         )
       );
     } else if (
-      indicator.type ===
-      "macd"
+      indicator.type === "macd"
     ) {
       const result =
         calculateMacd(
-          closeValues,
-          12,
-          26,
-          9
+          closeValues
         );
 
-      indicator.series[
-        0
-      ].setData(
+      indicator.series[0].setData(
         result.histogram
-          .map(
-            function (
-              value,
-              index
+          .map(function (value, index) {
+            if (
+              value === null ||
+              !Number.isFinite(value) ||
+              !bars[index]
             ) {
-              if (
-                value ===
-                  null ||
-                !Number.isFinite(
-                  value
-                ) ||
-                !bars[
-                  index
-                ]
-              ) {
-                return null;
-              }
-
-              return {
-                time:
-                  bars[
-                    index
-                  ].time,
-
-                value:
-                  value,
-
-                color:
-                  value >=
-                    0
-                    ? "rgba(61,220,151,.65)"
-                    : "rgba(255,92,122,.65)"
-              };
+              return null;
             }
-          )
-          .filter(
-            Boolean
-          )
+
+            return {
+              time: bars[index].time,
+              value: value,
+              color:
+                value >= 0
+                  ? "rgba(61,220,151,.65)"
+                  : "rgba(255,92,122,.65)"
+            };
+          })
+          .filter(Boolean)
       );
 
-      indicator.series[
-        1
-      ].setData(
-        lineData(
+      indicator.series[1].setData(
+        toLineData(
           bars,
           result.line
         )
       );
 
-      indicator.series[
-        2
-      ].setData(
-        lineData(
+      indicator.series[2].setData(
+        toLineData(
           bars,
           result.signal
         )
@@ -8941,37 +8583,24 @@
 
   function updateIndicators() {
     if (
-      !state.chart ||
-      !state.bars.length ||
+      !source.chart ||
+      !source.bars.length ||
       !indicators.length
     ) {
       return;
     }
 
-    indicators.forEach(
-      function (indicator) {
-        if (
-          !indicator.series.length
-        ) {
-          createIndicatorSeries(
-            indicator
-          );
-        }
-      }
-    );
+    ensureIndicatorSeries();
 
     const lastBar =
-      state.bars[
-        state.bars.length -
-        1
+      source.bars[
+        source.bars.length - 1
       ];
 
     const signature =
-      state.bars.length +
+      source.bars.length +
       "|" +
-      String(
-        lastBar.time
-      ) +
+      String(lastBar.time) +
       "|" +
       lastBar.open +
       "|" +
@@ -8982,19 +8611,17 @@
       lastBar.close +
       "|" +
       indicators
-        .map(
-          function (
-            indicator
-          ) {
-            return (
-              indicator.type +
-              ":" +
-              indicator.period +
-              ":" +
-              indicator.extra
-            );
-          }
-        )
+        .map(function (indicator) {
+          return (
+            indicator.type +
+            ":" +
+            indicator.period +
+            ":" +
+            indicator.extra +
+            ":" +
+            indicator.series.length
+          );
+        })
         .join(",");
 
     if (
@@ -9015,9 +8642,7 @@
   }
 
   function startUpdateLoop() {
-    if (
-      updateTimer
-    ) {
+    if (updateTimer) {
       clearInterval(
         updateTimer
       );
@@ -9030,18 +8655,14 @@
       );
   }
 
-  function cleanUp() {
-    if (
-      updateTimer
-    ) {
+  function cleanup() {
+    if (updateTimer) {
       clearInterval(
         updateTimer
       );
     }
 
-    if (
-      resizeObserver
-    ) {
+    if (resizeObserver) {
       resizeObserver.disconnect();
     }
   }
@@ -9052,7 +8673,7 @@
 
   window.addEventListener(
     "beforeunload",
-    cleanUp
+    cleanup
   );
 })();
 </script>
