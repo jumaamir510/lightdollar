@@ -7107,5 +7107,22 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD AUTOBOT END ===== -->
+<!-- ===== LD PWA LITE START ===== -->
+<script>
+(function(){
+  if(window.__LD_PWA_LITE__)return;window.__LD_PWA_LITE__=true;
+  var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#070b10"/><rect x="130" y="270" width="52" height="110" rx="8" fill="#ff5c7a"/><rect x="200" y="190" width="52" height="190" rx="8" fill="#3ddc97"/><rect x="270" y="230" width="52" height="150" rx="8" fill="#ff5c7a"/><rect x="340" y="160" width="52" height="220" rx="8" fill="#3ddc97"/><text x="256" y="140" text-anchor="middle" fill="#3ddc97" font-size="90" font-family="Georgia" font-weight="700">$</text></svg>';
+  var icon="data:image/svg+xml,"+encodeURIComponent(svg);
+  var manifest={name:"LightDollar",short_name:"LightDollar",start_url:location.origin+"/",display:"standalone",background_color:"#070b10",theme_color:"#070b10",icons:[{src:icon,sizes:"any",type:"image/svg+xml"}]};
+  function add(tag,a){var e=document.createElement(tag);for(var k in a)e.setAttribute(k,a[k]);document.head.appendChild(e);}
+  add("link",{rel:"manifest",href:"data:application/manifest+json,"+encodeURIComponent(JSON.stringify(manifest))});
+  add("link",{rel:"icon",href:icon});
+  add("link",{rel:"apple-touch-icon",href:icon});
+  add("meta",{name:"theme-color",content:"#070b10"});
+  add("meta",{name:"apple-mobile-web-app-capable",content:"yes"});
+  add("meta",{name:"apple-mobile-web-app-title",content:"LightDollar"});
+})();
+</script>
+<!-- ===== LD PWA LITE END ===== -->
 </body>
 </html>
