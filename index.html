@@ -7124,5 +7124,530 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD PWA LITE END ===== -->
+<!-- ===== LD SCANNER START (paste directly above the final </body>) ===== -->
+<style>
+#scFab{position:fixed;right:16px;bottom:96px;z-index:9600;width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,#3ddc97,#1a8f5c);color:#062016;font-size:26px;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
+#scPanel{position:fixed;right:16px;bottom:164px;z-index:9601;width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:none;background:rgba(12,19,28,.98);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#scPanel h3{margin:0;color:var(--up)}
+.sc-top{padding:14px;border-radius:12px;margin-top:12px;border:1px solid var(--line);background:#0a1017}
+.sc-top .big{font-size:22px;font-weight:900;margin:4px 0}
+.sc-rise{color:var(--up)}.sc-fall{color:var(--down)}.sc-flat{color:var(--gold)}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.sc-tbl th,.sc-tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.sc-tbl th{color:var(--muted)}
+.sc-bar{height:6px;border-radius:4px;background:#1c2531;overflow:hidden;margin-top:6px}
+.sc-bar i{display:block;height:100%;background:var(--up)}
+</style>
+<button id="scFab" type="button" title="LightDollar Scanner">🤖</button>
+<div id="scPanel">
+  <div class="row"><h3>LightDollar Scanner</h3><button class="btn btn-ghost" type="button" id="scX" style="padding:4px 10px">✕</button></div>
+  <div class="note">Ranks markets by recent trend and momentum.</div>
+  <div class="grid" style="margin-top:8px">
+    <div><label>Market group</label><select id="scGrp">
+      <option value="vol">Volatility</option><option value="vol1s">Volatility (1s)</option>
+      <option value="step">Step Index</option><option value="jump">Jump Indices</option><option value="all">All</option></select></div>
+    <div><label>Timeframe</label><select id="scTf">
+      <option value="t50">Last 50 ticks</option><option value="t100" selected>Last 100 ticks</option><option value="t300">Last 300 ticks</option>
+      <option value="60">1 minute candles</option><option value="300">5 minute candles</option><option value="900">15 minute candles</option>
+      <option value="3600">1 hour candles</option><option value="14400">4 hour candles</option></select></div>
+  </div>
+  <button class="btn btn-up btn-wide" type="button" id="scGo" style="margin:12px 0 0">🔍 SCAN NOW</button>
+  <div id="scStatus" class="note"></div>
+  <div id="scOut"></div>
+  <p class="note" style="color:var(--gold)">Deriv synthetic indices are random. This shows past movement only and does not predict results.</p>
+</div>
+<script>
+(function(){
+"use strict";
+if(window.__LD_SCAN__)return;window.__LD_SCAN__=true;
+const $=id=>document.getElementById(id);
+const G={
+  vol:[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]],
+  vol1s:[["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"]],
+  step:[["stpRNG","Step Index"]],
+  jump:[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]]
+};
+G.all=[].concat(G.vol,G.vol1s,G.step,G.jump);
+setInterval(()=>{$("scFab").style.display=sessionStorage.getItem("ld_access")?"block":"none";},1000);
+$("scFab").onclick=()=>{const p=$("scPanel");p.style.display=p.style.display==="block"?"none":"block";};
+$("scX").onclick=()=>{$("scPanel").style.display="none";};
+
+const hdr=()=>({Authorization:"Bearer "+(sessionStorage.getItem("ld_access")||""),Accept:"application/json","Content-Type":"application/json"});
+async function gj(u,o){const r=await fetch(u,o),t=await r.text();let d={};try{d=t?JSON.parse(t):{};}catch(e){}if(!r.ok)throw new Error(d.message||d.error||"HTTP "+r.status);return d;}
+let sock=null,rid=1;const pend=new Map();
+async function connect(){
+  if(sock&&sock.readyState===1)return;
+  const a=await gj("/proxy/accounts",{headers:hdr()}),acc=(a.data||[])[0];
+  if(!acc)throw new Error("No account");
+  const o=await gj("/proxy/accounts/"+encodeURIComponent(acc.account_id)+"/otp",{method:"POST",headers:hdr(),body:"{}"});
+  if(!o.data||!o.data.url)throw new Error("OTP had no URL");
+  await new Promise((res,rej)=>{
+    sock=new WebSocket(o.data.url);
+    sock.onopen=res;sock.onerror=()=>rej(new Error("Socket error"));
+    sock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}const p=pend.get(d.req_id);if(p){pend.delete(d.req_id);p(d);}};
+    sock.onclose=()=>{sock=null;pend.forEach(p=>p({error:{message:"closed"}}));pend.clear();};
+  });
+}
+function req(p){return new Promise(res=>{if(!sock||sock.readyState!==1)return res({error:{message:"Not connected"}});p.req_id=rid++;pend.set(p.req_id,res);sock.send(JSON.stringify(p));setTimeout(()=>{if(pend.has(p.req_id)){pend.delete(p.req_id);res({error:{message:"Timeout"}});}},15000);});}
+
+async function getCloses(sym,tf){
+  if(tf[0]==="t"){
+    const n=+tf.slice(1),d=await req({ticks_history:sym,end:"latest",count:n,style:"ticks"});
+    if(d.error)throw new Error(d.error.message);
+    return (d.history&&d.history.prices||[]).map(Number);
+  }
+  const g=+tf;
+  let d=await req({ticks_history:sym,end:"latest",count:120,style:"candles",granularity:g});
+  if(!d.error&&d.candles)return d.candles.map(c=>+c.close);
+  d=await req({ticks_history:sym,end:"latest",count:5000,style:"ticks"});
+  if(d.error)throw new Error(d.error.message);
+  const p=(d.history.prices||[]).map(Number),t=(d.history.times||[]).map(Number),out=[];let last=null;
+  p.forEach((v,i)=>{const b=Math.floor(t[i]/g);if(b!==last){out.push(v);last=b;}else out[out.length-1]=v;});
+  return out;
+}
+function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>(e=v*k+e*(1-k)));}
+function rsi(a,n){if(a.length<=n)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d;}return l===0?100:100-100/(1+g/l);}
+function analyse(c){
+  if(c.length<25)return null;
+  const e9=ema(c,9),e21=ema(c,21),n=c.length-1;
+  const ch=[];for(let i=1;i<c.length;i++)ch.push(c[i]-c[i-1]);
+  const mean=ch.reduce((s,v)=>s+v,0)/ch.length;
+  const sd=Math.sqrt(ch.reduce((s,v)=>s+(v-mean)**2,0)/ch.length)||1e-9;
+  const k=Math.min(20,c.length-1),slope=(c[n]-c[n-k])/(sd*Math.sqrt(k));
+  const gap=(e9[n]-e21[n])/(sd*3);
+  const r=rsi(c,14);
+  const last10=ch.slice(-10),ups=last10.filter(v=>v>0).length,downs=last10.filter(v=>v<0).length;
+  const raw=0.45*Math.tanh(slope)+0.35*Math.tanh(gap)+0.2*((ups-downs)/10);
+  const bias=raw>0.08?"Rise":raw<-0.08?"Fall":"Neutral";
+  const strength=Math.round(Math.min(100,Math.abs(raw)*100));
+  const why=(e9[n]>e21[n]?"EMA 9 above 21 (uptrend)":"EMA 9 below 21 (downtrend)")+", RSI "+r.toFixed(0)+", "+ups+"/10 recent moves up"+(r>75?" · overbought":r<25?" · oversold":"");
+  return {bias,strength,rsi:r,why};
+}
+$("scGo").onclick=async()=>{
+  const list=G[$("scGrp").value],tf=$("scTf").value,tfTxt=$("scTf").selectedOptions[0].text;
+  $("scGo").disabled=true;$("scOut").innerHTML="";$("scStatus").textContent="Connecting…";
+  try{await connect();}catch(e){$("scStatus").textContent="Connection failed: "+e.message;$("scGo").disabled=false;return;}
+  const res=[];
+  for(let i=0;i<list.length;i++){
+    $("scStatus").textContent="Scanning "+list[i][1]+" ("+(i+1)+"/"+list.length+")…";
+    try{const a=analyse(await getCloses(list[i][0],tf));if(a)res.push(Object.assign({sym:list[i][0],name:list[i][1]},a));}catch(e){}
+  }
+  $("scGo").disabled=false;
+  if(!res.length){$("scStatus").textContent="No data returned. Try again.";return;}
+  res.sort((a,b)=>b.strength-a.strength);
+  const t=res[0],cls=t.bias==="Rise"?"sc-rise":t.bias==="Fall"?"sc-fall":"sc-flat";
+  $("scStatus").textContent="Scanned "+res.length+" markets · "+tfTxt+" · "+new Date().toLocaleTimeString();
+  $("scOut").innerHTML=`<div class="sc-top"><div class="note">Strongest setup</div>
+    <div class="big">${t.name} · <span class="${cls}">${t.bias==="Neutral"?"No clear bias":t.bias+" bias"}</span></div>
+    <div class="note">${t.why}</div>
+    <div class="sc-bar"><i style="width:${t.strength}%"></i></div><div class="note">Trend strength ${t.strength}/100</div>
+    <button class="btn btn-ghost" type="button" id="scOpen" style="margin-top:8px">📈 Open in Charts</button></div>
+    <table class="sc-tbl"><thead><tr><th>#</th><th>Market</th><th>Bias</th><th>Strength</th><th>RSI</th></tr></thead><tbody>
+    ${res.map((r,i)=>`<tr><td>${i+1}</td><td>${r.name}</td><td class="${r.bias==="Rise"?"sc-rise":r.bias==="Fall"?"sc-fall":"sc-flat"}">${r.bias}</td><td>${r.strength}</td><td>${r.rsi.toFixed(0)}</td></tr>`).join("")}
+    </tbody></table>`;
+  $("scOpen").onclick=()=>{
+    const tabBtn=[...document.querySelectorAll(".ld-tab")].find(b=>b.textContent.trim()==="Charts");
+    if(!tabBtn)return alert("Charts tab not found.");
+    tabBtn.click();
+    setTimeout(()=>{const s=$("ldcSym");if(s){s.value=t.sym;s.dispatchEvent(new Event("change"));}},400);
+    $("scPanel").style.display="none";
+  };
+};
+})();
+</script>
+<!-- ===== LD SCANNER END ===== --><!-- ===== LD SCANNER START (paste directly above the final </body>) ===== -->
+<style>
+#scFab{position:fixed;right:16px;bottom:96px;z-index:9600;width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,#3ddc97,#1a8f5c);color:#062016;font-size:26px;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
+#scPanel{position:fixed;right:16px;bottom:164px;z-index:9601;width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:none;background:rgba(12,19,28,.98);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#scPanel h3{margin:0;color:var(--up)}
+.sc-top{padding:14px;border-radius:12px;margin-top:12px;border:1px solid var(--line);background:#0a1017}
+.sc-top .big{font-size:22px;font-weight:900;margin:4px 0}
+.sc-rise{color:var(--up)}.sc-fall{color:var(--down)}.sc-flat{color:var(--gold)}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.sc-tbl th,.sc-tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.sc-tbl th{color:var(--muted)}
+.sc-bar{height:6px;border-radius:4px;background:#1c2531;overflow:hidden;margin-top:6px}
+.sc-bar i{display:block;height:100%;background:var(--up)}
+</style>
+<button id="scFab" type="button" title="LightDollar Scanner">🤖</button>
+<div id="scPanel">
+  <div class="row"><h3>LightDollar Scanner</h3><button class="btn btn-ghost" type="button" id="scX" style="padding:4px 10px">✕</button></div>
+  <div class="note">Ranks markets by recent trend and momentum.</div>
+  <div class="grid" style="margin-top:8px">
+    <div><label>Market group</label><select id="scGrp">
+      <option value="vol">Volatility</option><option value="vol1s">Volatility (1s)</option>
+      <option value="step">Step Index</option><option value="jump">Jump Indices</option><option value="all">All</option></select></div>
+    <div><label>Timeframe</label><select id="scTf">
+      <option value="t50">Last 50 ticks</option><option value="t100" selected>Last 100 ticks</option><option value="t300">Last 300 ticks</option>
+      <option value="60">1 minute candles</option><option value="300">5 minute candles</option><option value="900">15 minute candles</option>
+      <option value="3600">1 hour candles</option><option value="14400">4 hour candles</option></select></div>
+  </div>
+  <button class="btn btn-up btn-wide" type="button" id="scGo" style="margin:12px 0 0">🔍 SCAN NOW</button>
+  <div id="scStatus" class="note"></div>
+  <div id="scOut"></div>
+  <p class="note" style="color:var(--gold)">Deriv synthetic indices are random. This shows past movement only and does not predict results.</p>
+</div>
+<script>
+(function(){
+"use strict";
+if(window.__LD_SCAN__)return;window.__LD_SCAN__=true;
+const $=id=>document.getElementById(id);
+const G={
+  vol:[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]],
+  vol1s:[["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"]],
+  step:[["stpRNG","Step Index"]],
+  jump:[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]]
+};
+G.all=[].concat(G.vol,G.vol1s,G.step,G.jump);
+setInterval(()=>{$("scFab").style.display=sessionStorage.getItem("ld_access")?"block":"none";},1000);
+$("scFab").onclick=()=>{const p=$("scPanel");p.style.display=p.style.display==="block"?"none":"block";};
+$("scX").onclick=()=>{$("scPanel").style.display="none";};
+
+const hdr=()=>({Authorization:"Bearer "+(sessionStorage.getItem("ld_access")||""),Accept:"application/json","Content-Type":"application/json"});
+async function gj(u,o){const r=await fetch(u,o),t=await r.text();let d={};try{d=t?JSON.parse(t):{};}catch(e){}if(!r.ok)throw new Error(d.message||d.error||"HTTP "+r.status);return d;}
+let sock=null,rid=1;const pend=new Map();
+async function connect(){
+  if(sock&&sock.readyState===1)return;
+  const a=await gj("/proxy/accounts",{headers:hdr()}),acc=(a.data||[])[0];
+  if(!acc)throw new Error("No account");
+  const o=await gj("/proxy/accounts/"+encodeURIComponent(acc.account_id)+"/otp",{method:"POST",headers:hdr(),body:"{}"});
+  if(!o.data||!o.data.url)throw new Error("OTP had no URL");
+  await new Promise((res,rej)=>{
+    sock=new WebSocket(o.data.url);
+    sock.onopen=res;sock.onerror=()=>rej(new Error("Socket error"));
+    sock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}const p=pend.get(d.req_id);if(p){pend.delete(d.req_id);p(d);}};
+    sock.onclose=()=>{sock=null;pend.forEach(p=>p({error:{message:"closed"}}));pend.clear();};
+  });
+}
+function req(p){return new Promise(res=>{if(!sock||sock.readyState!==1)return res({error:{message:"Not connected"}});p.req_id=rid++;pend.set(p.req_id,res);sock.send(JSON.stringify(p));setTimeout(()=>{if(pend.has(p.req_id)){pend.delete(p.req_id);res({error:{message:"Timeout"}});}},15000);});}
+
+async function getCloses(sym,tf){
+  if(tf[0]==="t"){
+    const n=+tf.slice(1),d=await req({ticks_history:sym,end:"latest",count:n,style:"ticks"});
+    if(d.error)throw new Error(d.error.message);
+    return (d.history&&d.history.prices||[]).map(Number);
+  }
+  const g=+tf;
+  let d=await req({ticks_history:sym,end:"latest",count:120,style:"candles",granularity:g});
+  if(!d.error&&d.candles)return d.candles.map(c=>+c.close);
+  d=await req({ticks_history:sym,end:"latest",count:5000,style:"ticks"});
+  if(d.error)throw new Error(d.error.message);
+  const p=(d.history.prices||[]).map(Number),t=(d.history.times||[]).map(Number),out=[];let last=null;
+  p.forEach((v,i)=>{const b=Math.floor(t[i]/g);if(b!==last){out.push(v);last=b;}else out[out.length-1]=v;});
+  return out;
+}
+function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>(e=v*k+e*(1-k)));}
+function rsi(a,n){if(a.length<=n)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d;}return l===0?100:100-100/(1+g/l);}
+function analyse(c){
+  if(c.length<25)return null;
+  const e9=ema(c,9),e21=ema(c,21),n=c.length-1;
+  const ch=[];for(let i=1;i<c.length;i++)ch.push(c[i]-c[i-1]);
+  const mean=ch.reduce((s,v)=>s+v,0)/ch.length;
+  const sd=Math.sqrt(ch.reduce((s,v)=>s+(v-mean)**2,0)/ch.length)||1e-9;
+  const k=Math.min(20,c.length-1),slope=(c[n]-c[n-k])/(sd*Math.sqrt(k));
+  const gap=(e9[n]-e21[n])/(sd*3);
+  const r=rsi(c,14);
+  const last10=ch.slice(-10),ups=last10.filter(v=>v>0).length,downs=last10.filter(v=>v<0).length;
+  const raw=0.45*Math.tanh(slope)+0.35*Math.tanh(gap)+0.2*((ups-downs)/10);
+  const bias=raw>0.08?"Rise":raw<-0.08?"Fall":"Neutral";
+  const strength=Math.round(Math.min(100,Math.abs(raw)*100));
+  const why=(e9[n]>e21[n]?"EMA 9 above 21 (uptrend)":"EMA 9 below 21 (downtrend)")+", RSI "+r.toFixed(0)+", "+ups+"/10 recent moves up"+(r>75?" · overbought":r<25?" · oversold":"");
+  return {bias,strength,rsi:r,why};
+}
+$("scGo").onclick=async()=>{
+  const list=G[$("scGrp").value],tf=$("scTf").value,tfTxt=$("scTf").selectedOptions[0].text;
+  $("scGo").disabled=true;$("scOut").innerHTML="";$("scStatus").textContent="Connecting…";
+  try{await connect();}catch(e){$("scStatus").textContent="Connection failed: "+e.message;$("scGo").disabled=false;return;}
+  const res=[];
+  for(let i=0;i<list.length;i++){
+    $("scStatus").textContent="Scanning "+list[i][1]+" ("+(i+1)+"/"+list.length+")…";
+    try{const a=analyse(await getCloses(list[i][0],tf));if(a)res.push(Object.assign({sym:list[i][0],name:list[i][1]},a));}catch(e){}
+  }
+  $("scGo").disabled=false;
+  if(!res.length){$("scStatus").textContent="No data returned. Try again.";return;}
+  res.sort((a,b)=>b.strength-a.strength);
+  const t=res[0],cls=t.bias==="Rise"?"sc-rise":t.bias==="Fall"?"sc-fall":"sc-flat";
+  $("scStatus").textContent="Scanned "+res.length+" markets · "+tfTxt+" · "+new Date().toLocaleTimeString();
+  $("scOut").innerHTML=`<div class="sc-top"><div class="note">Strongest setup</div>
+    <div class="big">${t.name} · <span class="${cls}">${t.bias==="Neutral"?"No clear bias":t.bias+" bias"}</span></div>
+    <div class="note">${t.why}</div>
+    <div class="sc-bar"><i style="width:${t.strength}%"></i></div><div class="note">Trend strength ${t.strength}/100</div>
+    <button class="btn btn-ghost" type="button" id="scOpen" style="margin-top:8px">📈 Open in Charts</button></div>
+    <table class="sc-tbl"><thead><tr><th>#</th><th>Market</th><th>Bias</th><th>Strength</th><th>RSI</th></tr></thead><tbody>
+    ${res.map((r,i)=>`<tr><td>${i+1}</td><td>${r.name}</td><td class="${r.bias==="Rise"?"sc-rise":r.bias==="Fall"?"sc-fall":"sc-flat"}">${r.bias}</td><td>${r.strength}</td><td>${r.rsi.toFixed(0)}</td></tr>`).join("")}
+    </tbody></table>`;
+  $("scOpen").onclick=()=>{
+    const tabBtn=[...document.querySelectorAll(".ld-tab")].find(b=>b.textContent.trim()==="Charts");
+    if(!tabBtn)return alert("Charts tab not found.");
+    tabBtn.click();
+    setTimeout(()=>{const s=$("ldcSym");if(s){s.value=t.sym;s.dispatchEvent(new Event("change"));}},400);
+    $("scPanel").style.display="none";
+  };
+};
+})();
+</script>
+<!-- ===== LD SCANNER END ===== --><!-- ===== LD SCANNER START (paste directly above the final </body>) ===== -->
+<style>
+#scFab{position:fixed;right:16px;bottom:96px;z-index:9600;width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,#3ddc97,#1a8f5c);color:#062016;font-size:26px;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
+#scPanel{position:fixed;right:16px;bottom:164px;z-index:9601;width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:none;background:rgba(12,19,28,.98);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#scPanel h3{margin:0;color:var(--up)}
+.sc-top{padding:14px;border-radius:12px;margin-top:12px;border:1px solid var(--line);background:#0a1017}
+.sc-top .big{font-size:22px;font-weight:900;margin:4px 0}
+.sc-rise{color:var(--up)}.sc-fall{color:var(--down)}.sc-flat{color:var(--gold)}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.sc-tbl th,.sc-tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.sc-tbl th{color:var(--muted)}
+.sc-bar{height:6px;border-radius:4px;background:#1c2531;overflow:hidden;margin-top:6px}
+.sc-bar i{display:block;height:100%;background:var(--up)}
+</style>
+<button id="scFab" type="button" title="LightDollar Scanner">🤖</button>
+<div id="scPanel">
+  <div class="row"><h3>LightDollar Scanner</h3><button class="btn btn-ghost" type="button" id="scX" style="padding:4px 10px">✕</button></div>
+  <div class="note">Ranks markets by recent trend and momentum.</div>
+  <div class="grid" style="margin-top:8px">
+    <div><label>Market group</label><select id="scGrp">
+      <option value="vol">Volatility</option><option value="vol1s">Volatility (1s)</option>
+      <option value="step">Step Index</option><option value="jump">Jump Indices</option><option value="all">All</option></select></div>
+    <div><label>Timeframe</label><select id="scTf">
+      <option value="t50">Last 50 ticks</option><option value="t100" selected>Last 100 ticks</option><option value="t300">Last 300 ticks</option>
+      <option value="60">1 minute candles</option><option value="300">5 minute candles</option><option value="900">15 minute candles</option>
+      <option value="3600">1 hour candles</option><option value="14400">4 hour candles</option></select></div>
+  </div>
+  <button class="btn btn-up btn-wide" type="button" id="scGo" style="margin:12px 0 0">🔍 SCAN NOW</button>
+  <div id="scStatus" class="note"></div>
+  <div id="scOut"></div>
+  <p class="note" style="color:var(--gold)">Deriv synthetic indices are random. This shows past movement only and does not predict results.</p>
+</div>
+<script>
+(function(){
+"use strict";
+if(window.__LD_SCAN__)return;window.__LD_SCAN__=true;
+const $=id=>document.getElementById(id);
+const G={
+  vol:[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]],
+  vol1s:[["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"]],
+  step:[["stpRNG","Step Index"]],
+  jump:[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]]
+};
+G.all=[].concat(G.vol,G.vol1s,G.step,G.jump);
+setInterval(()=>{$("scFab").style.display=sessionStorage.getItem("ld_access")?"block":"none";},1000);
+$("scFab").onclick=()=>{const p=$("scPanel");p.style.display=p.style.display==="block"?"none":"block";};
+$("scX").onclick=()=>{$("scPanel").style.display="none";};
+
+const hdr=()=>({Authorization:"Bearer "+(sessionStorage.getItem("ld_access")||""),Accept:"application/json","Content-Type":"application/json"});
+async function gj(u,o){const r=await fetch(u,o),t=await r.text();let d={};try{d=t?JSON.parse(t):{};}catch(e){}if(!r.ok)throw new Error(d.message||d.error||"HTTP "+r.status);return d;}
+let sock=null,rid=1;const pend=new Map();
+async function connect(){
+  if(sock&&sock.readyState===1)return;
+  const a=await gj("/proxy/accounts",{headers:hdr()}),acc=(a.data||[])[0];
+  if(!acc)throw new Error("No account");
+  const o=await gj("/proxy/accounts/"+encodeURIComponent(acc.account_id)+"/otp",{method:"POST",headers:hdr(),body:"{}"});
+  if(!o.data||!o.data.url)throw new Error("OTP had no URL");
+  await new Promise((res,rej)=>{
+    sock=new WebSocket(o.data.url);
+    sock.onopen=res;sock.onerror=()=>rej(new Error("Socket error"));
+    sock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}const p=pend.get(d.req_id);if(p){pend.delete(d.req_id);p(d);}};
+    sock.onclose=()=>{sock=null;pend.forEach(p=>p({error:{message:"closed"}}));pend.clear();};
+  });
+}
+function req(p){return new Promise(res=>{if(!sock||sock.readyState!==1)return res({error:{message:"Not connected"}});p.req_id=rid++;pend.set(p.req_id,res);sock.send(JSON.stringify(p));setTimeout(()=>{if(pend.has(p.req_id)){pend.delete(p.req_id);res({error:{message:"Timeout"}});}},15000);});}
+
+async function getCloses(sym,tf){
+  if(tf[0]==="t"){
+    const n=+tf.slice(1),d=await req({ticks_history:sym,end:"latest",count:n,style:"ticks"});
+    if(d.error)throw new Error(d.error.message);
+    return (d.history&&d.history.prices||[]).map(Number);
+  }
+  const g=+tf;
+  let d=await req({ticks_history:sym,end:"latest",count:120,style:"candles",granularity:g});
+  if(!d.error&&d.candles)return d.candles.map(c=>+c.close);
+  d=await req({ticks_history:sym,end:"latest",count:5000,style:"ticks"});
+  if(d.error)throw new Error(d.error.message);
+  const p=(d.history.prices||[]).map(Number),t=(d.history.times||[]).map(Number),out=[];let last=null;
+  p.forEach((v,i)=>{const b=Math.floor(t[i]/g);if(b!==last){out.push(v);last=b;}else out[out.length-1]=v;});
+  return out;
+}
+function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>(e=v*k+e*(1-k)));}
+function rsi(a,n){if(a.length<=n)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d;}return l===0?100:100-100/(1+g/l);}
+function analyse(c){
+  if(c.length<25)return null;
+  const e9=ema(c,9),e21=ema(c,21),n=c.length-1;
+  const ch=[];for(let i=1;i<c.length;i++)ch.push(c[i]-c[i-1]);
+  const mean=ch.reduce((s,v)=>s+v,0)/ch.length;
+  const sd=Math.sqrt(ch.reduce((s,v)=>s+(v-mean)**2,0)/ch.length)||1e-9;
+  const k=Math.min(20,c.length-1),slope=(c[n]-c[n-k])/(sd*Math.sqrt(k));
+  const gap=(e9[n]-e21[n])/(sd*3);
+  const r=rsi(c,14);
+  const last10=ch.slice(-10),ups=last10.filter(v=>v>0).length,downs=last10.filter(v=>v<0).length;
+  const raw=0.45*Math.tanh(slope)+0.35*Math.tanh(gap)+0.2*((ups-downs)/10);
+  const bias=raw>0.08?"Rise":raw<-0.08?"Fall":"Neutral";
+  const strength=Math.round(Math.min(100,Math.abs(raw)*100));
+  const why=(e9[n]>e21[n]?"EMA 9 above 21 (uptrend)":"EMA 9 below 21 (downtrend)")+", RSI "+r.toFixed(0)+", "+ups+"/10 recent moves up"+(r>75?" · overbought":r<25?" · oversold":"");
+  return {bias,strength,rsi:r,why};
+}
+$("scGo").onclick=async()=>{
+  const list=G[$("scGrp").value],tf=$("scTf").value,tfTxt=$("scTf").selectedOptions[0].text;
+  $("scGo").disabled=true;$("scOut").innerHTML="";$("scStatus").textContent="Connecting…";
+  try{await connect();}catch(e){$("scStatus").textContent="Connection failed: "+e.message;$("scGo").disabled=false;return;}
+  const res=[];
+  for(let i=0;i<list.length;i++){
+    $("scStatus").textContent="Scanning "+list[i][1]+" ("+(i+1)+"/"+list.length+")…";
+    try{const a=analyse(await getCloses(list[i][0],tf));if(a)res.push(Object.assign({sym:list[i][0],name:list[i][1]},a));}catch(e){}
+  }
+  $("scGo").disabled=false;
+  if(!res.length){$("scStatus").textContent="No data returned. Try again.";return;}
+  res.sort((a,b)=>b.strength-a.strength);
+  const t=res[0],cls=t.bias==="Rise"?"sc-rise":t.bias==="Fall"?"sc-fall":"sc-flat";
+  $("scStatus").textContent="Scanned "+res.length+" markets · "+tfTxt+" · "+new Date().toLocaleTimeString();
+  $("scOut").innerHTML=`<div class="sc-top"><div class="note">Strongest setup</div>
+    <div class="big">${t.name} · <span class="${cls}">${t.bias==="Neutral"?"No clear bias":t.bias+" bias"}</span></div>
+    <div class="note">${t.why}</div>
+    <div class="sc-bar"><i style="width:${t.strength}%"></i></div><div class="note">Trend strength ${t.strength}/100</div>
+    <button class="btn btn-ghost" type="button" id="scOpen" style="margin-top:8px">📈 Open in Charts</button></div>
+    <table class="sc-tbl"><thead><tr><th>#</th><th>Market</th><th>Bias</th><th>Strength</th><th>RSI</th></tr></thead><tbody>
+    ${res.map((r,i)=>`<tr><td>${i+1}</td><td>${r.name}</td><td class="${r.bias==="Rise"?"sc-rise":r.bias==="Fall"?"sc-fall":"sc-flat"}">${r.bias}</td><td>${r.strength}</td><td>${r.rsi.toFixed(0)}</td></tr>`).join("")}
+    </tbody></table>`;
+  $("scOpen").onclick=()=>{
+    const tabBtn=[...document.querySelectorAll(".ld-tab")].find(b=>b.textContent.trim()==="Charts");
+    if(!tabBtn)return alert("Charts tab not found.");
+    tabBtn.click();
+    setTimeout(()=>{const s=$("ldcSym");if(s){s.value=t.sym;s.dispatchEvent(new Event("change"));}},400);
+    $("scPanel").style.display="none";
+  };
+};
+})();
+</script>
+<!-- ===== LD SCANNER END ===== --><!-- ===== LD SCANNER START (paste directly above the final </body>) ===== -->
+<style>
+#scFab{position:fixed;right:16px;bottom:96px;z-index:9600;width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,#3ddc97,#1a8f5c);color:#062016;font-size:26px;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
+#scPanel{position:fixed;right:16px;bottom:164px;z-index:9601;width:min(420px,calc(100vw - 32px));max-height:72vh;overflow:auto;display:none;background:rgba(12,19,28,.98);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+#scPanel h3{margin:0;color:var(--up)}
+.sc-top{padding:14px;border-radius:12px;margin-top:12px;border:1px solid var(--line);background:#0a1017}
+.sc-top .big{font-size:22px;font-weight:900;margin:4px 0}
+.sc-rise{color:var(--up)}.sc-fall{color:var(--down)}.sc-flat{color:var(--gold)}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.sc-tbl th,.sc-tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.sc-tbl th{color:var(--muted)}
+.sc-bar{height:6px;border-radius:4px;background:#1c2531;overflow:hidden;margin-top:6px}
+.sc-bar i{display:block;height:100%;background:var(--up)}
+</style>
+<button id="scFab" type="button" title="LightDollar Scanner">🤖</button>
+<div id="scPanel">
+  <div class="row"><h3>LightDollar Scanner</h3><button class="btn btn-ghost" type="button" id="scX" style="padding:4px 10px">✕</button></div>
+  <div class="note">Ranks markets by recent trend and momentum.</div>
+  <div class="grid" style="margin-top:8px">
+    <div><label>Market group</label><select id="scGrp">
+      <option value="vol">Volatility</option><option value="vol1s">Volatility (1s)</option>
+      <option value="step">Step Index</option><option value="jump">Jump Indices</option><option value="all">All</option></select></div>
+    <div><label>Timeframe</label><select id="scTf">
+      <option value="t50">Last 50 ticks</option><option value="t100" selected>Last 100 ticks</option><option value="t300">Last 300 ticks</option>
+      <option value="60">1 minute candles</option><option value="300">5 minute candles</option><option value="900">15 minute candles</option>
+      <option value="3600">1 hour candles</option><option value="14400">4 hour candles</option></select></div>
+  </div>
+  <button class="btn btn-up btn-wide" type="button" id="scGo" style="margin:12px 0 0">🔍 SCAN NOW</button>
+  <div id="scStatus" class="note"></div>
+  <div id="scOut"></div>
+  <p class="note" style="color:var(--gold)">Deriv synthetic indices are random. This shows past movement only and does not predict results.</p>
+</div>
+<script>
+(function(){
+"use strict";
+if(window.__LD_SCAN__)return;window.__LD_SCAN__=true;
+const $=id=>document.getElementById(id);
+const G={
+  vol:[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]],
+  vol1s:[["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"]],
+  step:[["stpRNG","Step Index"]],
+  jump:[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]]
+};
+G.all=[].concat(G.vol,G.vol1s,G.step,G.jump);
+setInterval(()=>{$("scFab").style.display=sessionStorage.getItem("ld_access")?"block":"none";},1000);
+$("scFab").onclick=()=>{const p=$("scPanel");p.style.display=p.style.display==="block"?"none":"block";};
+$("scX").onclick=()=>{$("scPanel").style.display="none";};
+
+const hdr=()=>({Authorization:"Bearer "+(sessionStorage.getItem("ld_access")||""),Accept:"application/json","Content-Type":"application/json"});
+async function gj(u,o){const r=await fetch(u,o),t=await r.text();let d={};try{d=t?JSON.parse(t):{};}catch(e){}if(!r.ok)throw new Error(d.message||d.error||"HTTP "+r.status);return d;}
+let sock=null,rid=1;const pend=new Map();
+async function connect(){
+  if(sock&&sock.readyState===1)return;
+  const a=await gj("/proxy/accounts",{headers:hdr()}),acc=(a.data||[])[0];
+  if(!acc)throw new Error("No account");
+  const o=await gj("/proxy/accounts/"+encodeURIComponent(acc.account_id)+"/otp",{method:"POST",headers:hdr(),body:"{}"});
+  if(!o.data||!o.data.url)throw new Error("OTP had no URL");
+  await new Promise((res,rej)=>{
+    sock=new WebSocket(o.data.url);
+    sock.onopen=res;sock.onerror=()=>rej(new Error("Socket error"));
+    sock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}const p=pend.get(d.req_id);if(p){pend.delete(d.req_id);p(d);}};
+    sock.onclose=()=>{sock=null;pend.forEach(p=>p({error:{message:"closed"}}));pend.clear();};
+  });
+}
+function req(p){return new Promise(res=>{if(!sock||sock.readyState!==1)return res({error:{message:"Not connected"}});p.req_id=rid++;pend.set(p.req_id,res);sock.send(JSON.stringify(p));setTimeout(()=>{if(pend.has(p.req_id)){pend.delete(p.req_id);res({error:{message:"Timeout"}});}},15000);});}
+
+async function getCloses(sym,tf){
+  if(tf[0]==="t"){
+    const n=+tf.slice(1),d=await req({ticks_history:sym,end:"latest",count:n,style:"ticks"});
+    if(d.error)throw new Error(d.error.message);
+    return (d.history&&d.history.prices||[]).map(Number);
+  }
+  const g=+tf;
+  let d=await req({ticks_history:sym,end:"latest",count:120,style:"candles",granularity:g});
+  if(!d.error&&d.candles)return d.candles.map(c=>+c.close);
+  d=await req({ticks_history:sym,end:"latest",count:5000,style:"ticks"});
+  if(d.error)throw new Error(d.error.message);
+  const p=(d.history.prices||[]).map(Number),t=(d.history.times||[]).map(Number),out=[];let last=null;
+  p.forEach((v,i)=>{const b=Math.floor(t[i]/g);if(b!==last){out.push(v);last=b;}else out[out.length-1]=v;});
+  return out;
+}
+function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>(e=v*k+e*(1-k)));}
+function rsi(a,n){if(a.length<=n)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d;}return l===0?100:100-100/(1+g/l);}
+function analyse(c){
+  if(c.length<25)return null;
+  const e9=ema(c,9),e21=ema(c,21),n=c.length-1;
+  const ch=[];for(let i=1;i<c.length;i++)ch.push(c[i]-c[i-1]);
+  const mean=ch.reduce((s,v)=>s+v,0)/ch.length;
+  const sd=Math.sqrt(ch.reduce((s,v)=>s+(v-mean)**2,0)/ch.length)||1e-9;
+  const k=Math.min(20,c.length-1),slope=(c[n]-c[n-k])/(sd*Math.sqrt(k));
+  const gap=(e9[n]-e21[n])/(sd*3);
+  const r=rsi(c,14);
+  const last10=ch.slice(-10),ups=last10.filter(v=>v>0).length,downs=last10.filter(v=>v<0).length;
+  const raw=0.45*Math.tanh(slope)+0.35*Math.tanh(gap)+0.2*((ups-downs)/10);
+  const bias=raw>0.08?"Rise":raw<-0.08?"Fall":"Neutral";
+  const strength=Math.round(Math.min(100,Math.abs(raw)*100));
+  const why=(e9[n]>e21[n]?"EMA 9 above 21 (uptrend)":"EMA 9 below 21 (downtrend)")+", RSI "+r.toFixed(0)+", "+ups+"/10 recent moves up"+(r>75?" · overbought":r<25?" · oversold":"");
+  return {bias,strength,rsi:r,why};
+}
+$("scGo").onclick=async()=>{
+  const list=G[$("scGrp").value],tf=$("scTf").value,tfTxt=$("scTf").selectedOptions[0].text;
+  $("scGo").disabled=true;$("scOut").innerHTML="";$("scStatus").textContent="Connecting…";
+  try{await connect();}catch(e){$("scStatus").textContent="Connection failed: "+e.message;$("scGo").disabled=false;return;}
+  const res=[];
+  for(let i=0;i<list.length;i++){
+    $("scStatus").textContent="Scanning "+list[i][1]+" ("+(i+1)+"/"+list.length+")…";
+    try{const a=analyse(await getCloses(list[i][0],tf));if(a)res.push(Object.assign({sym:list[i][0],name:list[i][1]},a));}catch(e){}
+  }
+  $("scGo").disabled=false;
+  if(!res.length){$("scStatus").textContent="No data returned. Try again.";return;}
+  res.sort((a,b)=>b.strength-a.strength);
+  const t=res[0],cls=t.bias==="Rise"?"sc-rise":t.bias==="Fall"?"sc-fall":"sc-flat";
+  $("scStatus").textContent="Scanned "+res.length+" markets · "+tfTxt+" · "+new Date().toLocaleTimeString();
+  $("scOut").innerHTML=`<div class="sc-top"><div class="note">Strongest setup</div>
+    <div class="big">${t.name} · <span class="${cls}">${t.bias==="Neutral"?"No clear bias":t.bias+" bias"}</span></div>
+    <div class="note">${t.why}</div>
+    <div class="sc-bar"><i style="width:${t.strength}%"></i></div><div class="note">Trend strength ${t.strength}/100</div>
+    <button class="btn btn-ghost" type="button" id="scOpen" style="margin-top:8px">📈 Open in Charts</button></div>
+    <table class="sc-tbl"><thead><tr><th>#</th><th>Market</th><th>Bias</th><th>Strength</th><th>RSI</th></tr></thead><tbody>
+    ${res.map((r,i)=>`<tr><td>${i+1}</td><td>${r.name}</td><td class="${r.bias==="Rise"?"sc-rise":r.bias==="Fall"?"sc-fall":"sc-flat"}">${r.bias}</td><td>${r.strength}</td><td>${r.rsi.toFixed(0)}</td></tr>`).join("")}
+    </tbody></table>`;
+  $("scOpen").onclick=()=>{
+    const tabBtn=[...document.querySelectorAll(".ld-tab")].find(b=>b.textContent.trim()==="Charts");
+    if(!tabBtn)return alert("Charts tab not found.");
+    tabBtn.click();
+    setTimeout(()=>{const s=$("ldcSym");if(s){s.value=t.sym;s.dispatchEvent(new Event("change"));}},400);
+    $("scPanel").style.display="none";
+  };
+};
+})();
+</script>
+<!-- ===== LD SCANNER END ===== -->
 </body>
 </html>
