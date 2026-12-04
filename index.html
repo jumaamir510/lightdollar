@@ -7124,5 +7124,310 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD PWA LITE END ===== -->
+<!-- ===== LD DIGIT SCANNER START ===== -->
+<style>
+#dsFab{position:fixed;right:16px;bottom:84px;z-index:9600;width:56px;height:56px;border-radius:50%;border:0;background:linear-gradient(135deg,#3ddc97,#1a8f5c);color:#062016;font-size:24px;box-shadow:0 10px 28px rgba(0,0,0,.55);display:none}
+#dsPanel{position:fixed;right:14px;bottom:150px;z-index:9601;width:min(440px,calc(100vw - 28px));max-height:74vh;overflow:auto;display:none;background:rgba(12,19,28,.98);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.65)}
+#dsPanel h3{margin:0;color:var(--up);font-size:17px}
+.ds-verdict{margin-top:12px;padding:14px;border-radius:12px;border:1px solid var(--line);background:#0a1017}
+.ds-verdict.ok{border-color:rgba(61,220,151,.6);background:rgba(61,220,151,.07)}
+.ds-verdict.none{border-color:rgba(255,92,122,.55);background:rgba(255,92,122,.07)}
+.ds-big{font-size:20px;font-weight:900;margin:4px 0}
+.ds-entry{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:8px;background:rgba(245,193,92,.15);border:1px solid rgba(245,193,92,.5);color:var(--gold);font-family:ui-monospace,monospace;font-weight:800;font-size:14px}
+.ds-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+@media(max-width:460px){.ds-cards{grid-template-columns:1fr}}
+.ds-side{padding:11px;border-radius:10px;border:1px solid var(--line);background:#0a1017;font-size:12px}
+.ds-side.pass{border-color:rgba(61,220,151,.5)}
+.ds-side.fail{border-color:rgba(255,92,122,.4)}
+.ds-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;text-transform:uppercase}
+.ds-badge.pass{background:rgba(61,220,151,.18);color:var(--up)}
+.ds-badge.fail{background:rgba(255,92,122,.18);color:var(--down)}
+.ds-digits{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+.ds-digits span{padding:4px 8px;border-radius:6px;background:#121a24;border:1px solid var(--line);font-family:ui-monospace,monospace;font-size:12px}
+.ds-digits span.bad{border-color:var(--down);color:var(--down)}
+.ds-digits span.good{border-color:var(--up);color:var(--up)}
+.ds-chk{margin:4px 0;color:var(--muted);line-height:1.4}
+.ds-chk b.ok{color:var(--up)}.ds-chk b.bad{color:var(--down)}
+</style>
+
+<button id="dsFab" type="button" title="Over 2 / Under 7 Scanner">🎯</button>
+<div id="dsPanel">
+  <div class="row">
+    <h3>Over 2 / Under 7 Scanner</h3>
+    <button class="btn btn-ghost" type="button" id="dsX" style="padding:4px 10px">✕</button>
+  </div>
+  <div class="note">Pick a volatility index. Checks 0,1,2 (Over 2) and 7,8,9 (Under 7) across 1,000 ticks.</div>
+
+  <div style="margin-top:10px">
+    <label>Volatility Index</label>
+    <select id="dsSym"></select>
+  </div>
+  <button class="btn btn-up btn-wide" type="button" id="dsGo" style="margin:12px 0 0">🔍 SCAN MARKET</button>
+
+  <div id="dsStatus" class="note"></div>
+  <div id="dsOut"></div>
+  <p class="note" style="color:var(--gold);margin-top:10px">
+    Deriv volatility indices use a random number generator. This reflects past tick behaviour only and does not guarantee future wins.
+  </p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_DIGIT_SCANNER__) return;
+  window.__LD_DIGIT_SCANNER__ = true;
+
+  const $ = id => document.getElementById(id);
+  const MARKETS = [
+    ["R_10","Volatility 10"],["1HZ10V","Volatility 10 (1s)"],
+    ["R_25","Volatility 25"],["1HZ25V","Volatility 25 (1s)"],
+    ["R_50","Volatility 50"],["1HZ50V","Volatility 50 (1s)"],
+    ["R_75","Volatility 75"],["1HZ75V","Volatility 75 (1s)"],
+    ["R_100","Volatility 100"],["1HZ100V","Volatility 100 (1s)"],
+    ["stpRNG","Step Index"],
+    ["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]
+  ];
+
+  $("dsSym").innerHTML = MARKETS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join("");
+  $("dsSym").value = localStorage.getItem("ld_ds_sym") || "R_75";
+  $("dsSym").onchange = () => localStorage.setItem("ld_ds_sym", $("dsSym").value);
+
+  setInterval(() => {
+    const logged = !!sessionStorage.getItem("ld_access");
+    $("dsFab").style.display = logged ? "block" : "none";
+    if (!logged) $("dsPanel").style.display = "none";
+  }, 1000);
+
+  $("dsFab").onclick = () => {
+    const p = $("dsPanel");
+    p.style.display = p.style.display === "block" ? "none" : "block";
+  };
+  $("dsX").onclick = () => { $("dsPanel").style.display = "none"; };
+
+  const hdr = () => ({
+    Authorization: "Bearer " + (sessionStorage.getItem("ld_access") || ""),
+    Accept: "application/json",
+    "Content-Type": "application/json"
+  });
+
+  async function gj(u, o) {
+    const r = await fetch(u, o), t = await r.text();
+    let d = {};
+    try { d = t ? JSON.parse(t) : {}; } catch (e) {}
+    if (!r.ok) throw new Error(d.message || d.error || "HTTP " + r.status);
+    return d;
+  }
+
+  let sock = null, rid = 1;
+  const pend = new Map();
+
+  async function connect() {
+    if (sock && sock.readyState === 1) return;
+    const a = await gj("/proxy/accounts", { headers: hdr() });
+    const acc = (a.data || [])[0];
+    if (!acc) throw new Error("No account found");
+    const o = await gj("/proxy/accounts/" + encodeURIComponent(acc.account_id) + "/otp", {
+      method: "POST", headers: hdr(), body: "{}"
+    });
+    if (!o.data || !o.data.url) throw new Error("OTP had no URL");
+    await new Promise((res, rej) => {
+      sock = new WebSocket(o.data.url);
+      sock.onopen = res;
+      sock.onerror = () => rej(new Error("WebSocket error"));
+      sock.onmessage = ev => {
+        let d;
+        try { d = JSON.parse(ev.data); } catch (e) { return; }
+        const p = pend.get(d.req_id);
+        if (p) { pend.delete(d.req_id); p(d); }
+      };
+      sock.onclose = () => {
+        sock = null;
+        pend.forEach(p => p({ error: { message: "Socket closed" } }));
+        pend.clear();
+      };
+    });
+  }
+
+  function req(p) {
+    return new Promise(res => {
+      if (!sock || sock.readyState !== 1) return res({ error: { message: "Not connected" } });
+      p.req_id = rid++;
+      pend.set(p.req_id, res);
+      sock.send(JSON.stringify(p));
+      setTimeout(() => {
+        if (pend.has(p.req_id)) { pend.delete(p.req_id); res({ error: { message: "Timeout" } }); }
+      }, 15000);
+    });
+  }
+
+  function extractDigits(prices, pipSize) {
+    let dec = Number.isInteger(pipSize) ? pipSize : null;
+    if (dec === null) {
+      dec = 0;
+      prices.slice(-200).forEach(v => {
+        const s = String(v), i = s.indexOf(".");
+        if (i >= 0) dec = Math.max(dec, s.length - i - 1);
+      });
+    }
+    const mult = Math.pow(10, dec);
+    return prices.map(v => Math.round(Number(v) * mult) % 10);
+  }
+
+  function analyzeSide(digits, label, loseSet) {
+    const N = digits.length;
+    const isLose = d => loseSet.includes(d);
+    const pct = (c, total) => total ? (c / total) * 100 : 0;
+
+    // 1. Overall % of each losing digit (< 10.5%)
+    const counts = Array(10).fill(0);
+    digits.forEach(d => counts[d]++);
+    const losePcts = loseSet.map(d => ({ d, pct: pct(counts[d], N) }));
+    const allBelow105 = losePcts.every(x => x.pct < 10.5);
+    const totalLosePct = losePcts.reduce((s, x) => s + x.pct, 0);
+
+    // 2. Rapid increase check (recent 100 vs baseline 900, recent 50 vs prior 200, last 25)
+    const split = Math.max(100, N - 100);
+    const base = digits.slice(0, split);
+    const rec100 = digits.slice(-100);
+    const rec50 = digits.slice(-50);
+    const prior200 = digits.slice(-250, -50);
+    const rec25 = digits.slice(-25);
+
+    const spikingDigits = [];
+    loseSet.forEach(d => {
+      const bP = pct(base.filter(x => x === d).length, base.length);
+      const rP = pct(rec100.filter(x => x === d).length, rec100.length);
+      if (rP - bP >= 3.0 && rP > 10.5) spikingDigits.push(d);
+    });
+
+    const loss50Pct = pct(rec50.filter(isLose).length, rec50.length);
+    const loss200Pct = pct(prior200.filter(isLose).length, prior200.length);
+    const loss25Pct = pct(rec25.filter(isLose).length, rec25.length);
+    const groupSurge = (loss50Pct - loss200Pct >= 7.0 && loss50Pct > 33) || loss25Pct >= 40;
+    const notIncreasing = spikingDigits.length === 0 && !groupSurge;
+
+    // 3. 5-tick post-touch clustering check
+    let postWindows = 0, postLoseHits = 0, postClusterEvents = 0;
+    for (let i = 0; i < N - 5; i++) {
+      if (isLose(digits[i])) {
+        postWindows++;
+        let hits = 0;
+        for (let k = 1; k <= 5; k++) {
+          if (isLose(digits[i + k])) hits++;
+        }
+        postLoseHits += hits;
+        if (hits >= 2) postClusterEvents++;
+      }
+    }
+    const post5Rate = postWindows ? (postLoseHits / (postWindows * 5)) * 100 : 0;
+    const clusterRate = postWindows ? (postClusterEvents / postWindows) * 100 : 0;
+    const last5Hits = digits.slice(-5).filter(isLose).length;
+    const noClustering = (post5Rate <= totalLosePct + 2.5) && post5Rate < 31.5 && last5Hits < 2;
+
+    // 4. Best entry digit (which digit d, when touched, yields the highest next-tick win %)
+    const transTotal = Array(10).fill(0), transWin = Array(10).fill(0);
+    for (let i = 0; i < N - 1; i++) {
+      const cur = digits[i], nxt = digits[i + 1];
+      transTotal[cur]++;
+      if (!isLose(nxt)) transWin[cur]++;
+    }
+    const entries = [];
+    for (let d = 0; d <= 9; d++) {
+      if (transTotal[d] >= 20) {
+        entries.push({ d, rate: (transWin[d] / transTotal[d]) * 100, hits: transTotal[d] });
+      }
+    }
+    entries.sort((a, b) => b.rate - a.rate || b.hits - a.hits);
+    const bestEntry = entries[0] || { d: "-", rate: 0, hits: 0 };
+
+    const passed = allBelow105 && notIncreasing && noClustering;
+    const score = (100 - totalLosePct) * 0.45 + bestEntry.rate * 0.35 + (100 - post5Rate) * 0.20;
+
+    return {
+      label, loseSet, losePcts, totalLosePct,
+      allBelow105, notIncreasing, noClustering,
+      spikingDigits, loss50Pct, loss25Pct, post5Rate, clusterRate, last5Hits,
+      bestEntry, top3: entries.slice(0, 3),
+      passed, score
+    };
+  }
+
+  function renderSideCard(s) {
+    const badge = s.passed ? '<span class="ds-badge pass">PASS</span>' : '<span class="ds-badge fail">FAIL</span>';
+    const dHtml = s.losePcts.map(x =>
+      `<span class="${x.pct < 10.5 ? "good" : "bad"}">${x.d}: ${x.pct.toFixed(1)}%</span>`
+    ).join("");
+    const trendTxt = s.notIncreasing
+      ? `<b class="ok">Stable</b> (50t: ${s.loss50Pct.toFixed(0)}%)`
+      : `<b class="bad">Rising</b> (${s.spikingDigits.length ? "digit " + s.spikingDigits.join(",") : "25t: " + s.loss25Pct.toFixed(0) + "%"})`;
+    const clustTxt = s.noClustering
+      ? `<b class="ok">Low</b> (${s.post5Rate.toFixed(1)}% / 5t)`
+      : `<b class="bad">High</b> (${s.post5Rate.toFixed(1)}% · last 5t: ${s.last5Hits})`;
+    const entTxt = s.top3.map(e => `${e.d} (${e.rate.toFixed(0)}%)`).join(", ");
+
+    return `<div class="ds-side ${s.passed ? "pass" : "fail"}">
+      <div class="row"><strong>${s.label}</strong>${badge}</div>
+      <div class="ds-digits">${dHtml}</div>
+      <div class="ds-chk">Below 10.5%: <b class="${s.allBelow105 ? "ok" : "bad"}">${s.allBelow105 ? "Yes" : "No"}</b></div>
+      <div class="ds-chk">Trend: ${trendTxt}</div>
+      <div class="ds-chk">5-tick follow-up: ${clustTxt}</div>
+      <div class="ds-chk">Best entry: <b class="ok">${s.bestEntry.d}</b> (${s.bestEntry.rate.toFixed(1)}% · ${s.bestEntry.hits}x)</div>
+      <div class="ds-chk">Top 3: ${entTxt || "—"}</div>
+    </div>`;
+  }
+
+  $("dsGo").onclick = async () => {
+    const sym = $("dsSym").value;
+    const name = $("dsSym").selectedOptions[0].text;
+    $("dsGo").disabled = true;
+    $("dsOut").innerHTML = "";
+    $("dsStatus").textContent = "Connecting…";
+
+    try {
+      await connect();
+      $("dsStatus").textContent = "Fetching 1,000 ticks for " + name + "…";
+      const d = await req({ ticks_history: sym, end: "latest", count: 1000, style: "ticks" });
+      if (d.error) throw new Error(d.error.message || "History error");
+      const prices = (d.history && d.history.prices) || [];
+      if (prices.length < 300) throw new Error("Not enough ticks returned (" + prices.length + ")");
+
+      const digits = extractDigits(prices, d.pip_size);
+      const over2 = analyzeSide(digits, "Over 2", [0, 1, 2]);
+      const under7 = analyzeSide(digits, "Under 7", [7, 8, 9]);
+
+      $("dsStatus").textContent = "Scanned " + name + " (" + digits.length + " ticks) · " + new Date().toLocaleTimeString();
+
+      let winner = null;
+      if (over2.passed && under7.passed) winner = over2.score >= under7.score ? over2 : under7;
+      else if (over2.passed) winner = over2;
+      else if (under7.passed) winner = under7;
+
+      const verdictHtml = winner
+        ? `<div class="ds-verdict ok">
+            <div class="note">Best setup on ${name}</div>
+            <div class="ds-big" style="color:var(--up)">Trade ${winner.label}</div>
+            <div class="ds-entry">Entry digit: ${winner.bestEntry.d} · ${winner.bestEntry.rate.toFixed(1)}% win rate</div>
+            <div class="note" style="margin-top:8px">Losing digits (${winner.loseSet.join(", ")}) are all below 10.5%, not spiking, and not clustering in the 5 ticks after a touch.</div>
+          </div>`
+        : `<div class="ds-verdict none">
+            <div class="note">${name}</div>
+            <div class="ds-big" style="color:var(--down)">No suitable trade found</div>
+            <div class="note">Neither Over 2 nor Under 7 met all three conditions right now. Pick another volatility index and scan again.</div>
+          </div>`;
+
+      $("dsOut").innerHTML = verdictHtml + `<div class="ds-cards">${renderSideCard(over2)}${renderSideCard(under7)}</div>`;
+    } catch (e) {
+      $("dsStatus").textContent = "Error: " + e.message;
+    } finally {
+      $("dsGo").disabled = false;
+    }
+  };
+
+  window.addEventListener("beforeunload", () => {
+    if (sock) { try { sock.onclose = null; sock.close(); } catch (e) {} }
+  });
+})();
+</script>
+<!-- ===== LD DIGIT SCANNER END ===== -->
 </body>
 </html>
