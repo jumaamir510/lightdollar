@@ -7429,5 +7429,243 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD DIGIT SCANNER END ===== -->
+<!-- ===== LD GUIDED TOUR START ===== -->
+<style>
+  #ldTourPromptBg{position:fixed;inset:0;z-index:98000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,11,.78);backdrop-filter:blur(6px)}
+  #ldTourPrompt{width:min(430px,100%);background:#0e141c;border:1px solid var(--up);border-radius:16px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.65);text-align:center}
+  #ldTourPrompt h3{margin:0 0 8px;color:var(--up);font-size:20px}
+  #ldTourPrompt p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.55}
+  .ld-tour-choices{display:flex;flex-direction:column;gap:8px}
+  .ld-tour-choices button{width:100%;padding:11px 14px}
+  .ld-tour-never{color:var(--down);background:transparent;border:1px solid rgba(255,92,122,.35)}
+  #ldTourCard{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:98002;width:min(460px,calc(100vw - 24px));display:none;background:#0e141c;border:1px solid var(--up);border-radius:14px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.7)}
+  #ldTourCard.top{bottom:auto;top:76px}
+  .ld-tour-step{color:var(--up);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+  #ldTourTitle{margin:4px 0 6px;font-size:17px;font-weight:800;color:var(--text)}
+  #ldTourBody{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.55}
+  .ld-tour-actions{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  .ld-tour-actions .right{display:flex;gap:8px}
+  .ld-tour-focus{outline:2px solid var(--up)!important;box-shadow:0 0 0 6px rgba(61,220,151,.22)!important;border-radius:10px}
+</style>
+
+<div id="ldTourPromptBg" role="dialog" aria-modal="true">
+  <div id="ldTourPrompt">
+    <h3>Welcome to LightDollar</h3>
+    <p>Would you like a quick guided tour showing how the Hedge Bot, Manual Trading, Charts, Auto Bot, and Digit Scanner work?</p>
+    <div class="ld-tour-choices">
+      <button type="button" class="btn btn-up" id="ldTourYes">Yes, show me around</button>
+      <button type="button" class="btn btn-ghost" id="ldTourNo">Not now (ask next login)</button>
+      <button type="button" class="btn ld-tour-never" id="ldTourNever">Never show again</button>
+    </div>
+  </div>
+</div>
+
+<div id="ldTourCard" role="dialog" aria-live="polite">
+  <div class="ld-tour-step" id="ldTourStep">Step 1</div>
+  <div id="ldTourTitle"></div>
+  <p id="ldTourBody"></p>
+  <div class="ld-tour-actions">
+    <button type="button" class="btn btn-ghost" id="ldTourEnd" style="padding:7px 12px;font-size:12px">End tour</button>
+    <div class="right">
+      <button type="button" class="btn btn-ghost" id="ldTourPrev" style="padding:8px 14px">Back</button>
+      <button type="button" class="btn btn-up" id="ldTourNext" style="padding:8px 16px">Next</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_TOUR__) return;
+  window.__LD_TOUR__ = true;
+
+  const $ = id => document.getElementById(id);
+  const NEVER_KEY = "ld_tour_never";
+
+  const STEPS = [
+    {
+      tab: "Trade Bot",
+      target: "#accountSelector",
+      title: "1. Account & Live Balance",
+      body: "Switch between your Demo and Real Deriv accounts here. Test everything on Demo first—your balance updates automatically after every trade."
+    },
+    {
+      tab: "Trade Bot",
+      target: "#mode",
+      title: "2. Hedge Strategy Controls",
+      body: "Pick your Volatility, Step, or Jump index, contract mode (Higher/Lower, Rise/Fall with Allow Equals, Only Ups/Downs, Digit Over 4/Under 4, Under 4/Over 5, or High/Low Tick), and tick duration."
+    },
+    {
+      tab: "Trade Bot",
+      target: "#hedgeBtn",
+      title: "3. Quotes & Launch Once",
+      body: "Wait until both payout boxes load live quotes from Deriv, then tap LAUNCH ONCE to buy both hedge legs at the same time."
+    },
+    {
+      tab: "Trade Bot",
+      target: "#btnAuto",
+      title: "4. Auto-Hedge, Tally, TP & SL",
+      body: "Set your Target Profit and Stop Loss, then tap Start auto. It buys a hedge, waits for both legs to settle, updates your Profit/Loss tally, and stops automatically when TP or SL is hit."
+    },
+    {
+      tab: "Manual Trading",
+      target: "#mtCircles",
+      title: "5. Manual Trading & Digit Circles",
+      body: "Trade digits manually with Even/Odd, Matches/Differs, and Over/Under. The 0–9 circles track the last 1,000 ticks (green = highest, red = lowest), and the gold ▲ cursor moves live on every tick."
+    },
+    {
+      tab: "Charts",
+      target: "#ldcMain",
+      title: "6. Candlestick Charts & Indicators",
+      body: "View live candlesticks across Volatility, Step, and Jump indices on timeframes from 1 minute to 1 day, and overlay SMA, EMA, Bollinger Bands, Donchian Channels, RSI, or MACD."
+    },
+    {
+      tab: "Auto Bot",
+      target: "#abMg",
+      title: "7. Auto Bot & Martingale",
+      body: "A single-contract execution bot with adjustable initial stake, Martingale multiplier, max recovery steps, Take Profit, and Stop Loss."
+    },
+    {
+      tab: "Auto Bot",
+      target: "#abRun",
+      pos: "top",
+      title: "8. Always-Visible RUN / STOP Bar",
+      body: "This bottom bar stays visible on every page—even while watching Charts—showing live status, P/L, next stake, and the RUN/STOP button."
+    },
+    {
+      tab: "Trade Bot",
+      target: "#dsFab",
+      pos: "top",
+      title: "9. Over 2 / Under 7 Digit Scanner",
+      body: "Tap this 🎯 floating button anytime to scan 1,000 ticks on any volatility index. It checks if digits 0,1,2 or 7,8,9 are below 10.5%, stable, and not clustering, and recommends the best entry digit."
+    }
+  ];
+
+  // Add "? Guide" button in top nav bar
+  const outBtn = $("btnOut");
+  const guideBtn = document.createElement("button");
+  guideBtn.type = "button";
+  guideBtn.id = "ldGuideBtn";
+  guideBtn.className = "btn btn-ghost";
+  guideBtn.textContent = "? Guide";
+  guideBtn.style.display = "none";
+  if (outBtn && outBtn.parentElement) {
+    outBtn.parentElement.insertBefore(guideBtn, outBtn);
+  }
+
+  let promptedThisLogin = false;
+  let activeSteps = [];
+  let idx = 0;
+  let focusedEl = null;
+
+  function findTabBtn(label) {
+    const btns = Array.from(document.querySelectorAll(".ld-tab"));
+    if (label === "Trade Bot") {
+      return btns.find(b => /trade\s*bot/i.test(b.textContent)) || null;
+    }
+    return btns.find(b => b.textContent.trim().toLowerCase() === label.toLowerCase()) || null;
+  }
+
+  function clearFocus() {
+    if (focusedEl) {
+      focusedEl.classList.remove("ld-tour-focus");
+      focusedEl = null;
+    }
+  }
+
+  function availableSteps() {
+    return STEPS.filter(s => {
+      if (s.tab !== "Trade Bot" && !findTabBtn(s.tab)) return false;
+      return !!document.querySelector(s.target);
+    });
+  }
+
+  function showStep(i) {
+    clearFocus();
+    if (!activeSteps.length) { endTour(); return; }
+    idx = Math.max(0, Math.min(i, activeSteps.length - 1));
+    const step = activeSteps[idx];
+
+    const tabBtn = findTabBtn(step.tab);
+    if (tabBtn) tabBtn.click();
+
+    setTimeout(() => {
+      const el = document.querySelector(step.target);
+      if (el) {
+        el.classList.add("ld-tour-focus");
+        focusedEl = el;
+        const style = getComputedStyle(el);
+        if (style.position !== "fixed") {
+          try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+        }
+      }
+      $("ldTourStep").textContent = "Step " + (idx + 1) + " of " + activeSteps.length;
+      $("ldTourTitle").textContent = step.title;
+      $("ldTourBody").textContent = step.body;
+      $("ldTourPrev").disabled = idx === 0;
+      $("ldTourNext").textContent = idx === activeSteps.length - 1 ? "Finish" : "Next";
+      $("ldTourCard").classList.toggle("top", step.pos === "top");
+      $("ldTourCard").style.display = "block";
+    }, 120);
+  }
+
+  function startTour() {
+    $("ldTourPromptBg").style.display = "none";
+    activeSteps = availableSteps();
+    if (!activeSteps.length) return;
+    showStep(0);
+  }
+
+  function endTour() {
+    clearFocus();
+    $("ldTourCard").style.display = "none";
+    const tradeBtn = findTabBtn("Trade Bot");
+    if (tradeBtn) tradeBtn.click();
+  }
+
+  $("ldTourYes").onclick = startTour;
+  $("ldTourNo").onclick = () => { $("ldTourPromptBg").style.display = "none"; };
+  $("ldTourNever").onclick = () => {
+    localStorage.setItem(NEVER_KEY, "1");
+    $("ldTourPromptBg").style.display = "none";
+  };
+  $("ldTourPrev").onclick = () => showStep(idx - 1);
+  $("ldTourNext").onclick = () => {
+    if (idx >= activeSteps.length - 1) endTour();
+    else showStep(idx + 1);
+  };
+  $("ldTourEnd").onclick = endTour;
+  guideBtn.onclick = startTour;
+
+  setInterval(() => {
+    const logged = !!sessionStorage.getItem("ld_access");
+    const desk = $("desk");
+    const loggedVisible = logged && (
+      (desk && desk.style.display === "block") ||
+      Array.from(document.querySelectorAll(".ld-tab")).some(b => b.style.display !== "none")
+    );
+    guideBtn.style.display = logged ? "inline-block" : "none";
+
+    if (!logged) {
+      promptedThisLogin = false;
+      $("ldTourPromptBg").style.display = "none";
+      if ($("ldTourCard").style.display === "block") endTour();
+      return;
+    }
+
+    if (loggedVisible && !promptedThisLogin) {
+      promptedThisLogin = true;
+      if (localStorage.getItem(NEVER_KEY) !== "1") {
+        setTimeout(() => {
+          if (sessionStorage.getItem("ld_access")) {
+            $("ldTourPromptBg").style.display = "flex";
+          }
+        }, 700);
+      }
+    }
+  }, 600);
+})();
+</script>
+<!-- ===== LD GUIDED TOUR END ===== -->
 </body>
 </html>
