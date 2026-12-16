@@ -4492,2294 +4492,6 @@
   );
 })();
 </script>
-<!-- LIGHTDOLLAR CHARTS TAB — FIXED VERSION -->
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
-
-<style>
-  .ldc-nav-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
-
-  .ldc-tab {
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-  }
-
-  .ldc-tab.active {
-    color: #062016;
-    background: var(--up);
-    border-color: var(--up);
-  }
-
-  #ldcChartsView {
-    display: none;
-    position: relative;
-    z-index: 1;
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 24px;
-  }
-
-  .ldc-toolbar {
-    display: grid;
-    grid-template-columns:
-      minmax(200px, 1.4fr)
-      minmax(170px, 1fr)
-      minmax(170px, 1fr)
-      minmax(150px, 0.8fr);
-    gap: 14px;
-    align-items: end;
-  }
-
-  .ldc-status {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .ldc-status.connected {
-    color: var(--up);
-  }
-
-  .ldc-status.disconnected {
-    color: var(--down);
-  }
-
-  .ldc-live-price {
-    color: var(--up);
-    font-family: ui-monospace, monospace;
-    font-size: clamp(32px, 7vw, 52px);
-    font-weight: 900;
-    text-align: center;
-    text-shadow: 0 0 24px rgba(61, 220, 151, 0.22);
-  }
-
-  .ldc-ohlc-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .ldc-ohlc-item {
-    padding: 12px;
-    background: #0a1017;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-  }
-
-  .ldc-ohlc-label {
-    color: var(--muted);
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .ldc-ohlc-value {
-    margin-top: 5px;
-    font-family: ui-monospace, monospace;
-    font-size: 16px;
-    font-weight: 800;
-  }
-
-  .ldc-chart-shell {
-    position: relative;
-    width: 100%;
-    height: 600px;
-    overflow: hidden;
-    background: #080e15;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-
-  #ldcCandlestickChart {
-    width: 100%;
-    height: 100%;
-  }
-
-  .ldc-credit {
-    margin-top: 7px;
-    color: var(--muted);
-    font-size: 11px;
-    text-align: right;
-  }
-
-  .ldc-credit a {
-    color: var(--blue);
-    text-decoration: none;
-  }
-
-  .ldc-log {
-    height: 170px;
-  }
-
-  @media (max-width: 900px) {
-    .ldc-toolbar {
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .ldc-ohlc-grid {
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .ldc-chart-shell {
-      height: 480px;
-    }
-  }
-
-  @media (max-width: 580px) {
-    .ldc-toolbar,
-    .ldc-ohlc-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .ldc-chart-shell {
-      height: 410px;
-    }
-  }
-</style>
-
-<script>
-(function () {
-  "use strict";
-
-  if (window.__LIGHTDOLLAR_CHARTS_FIXED__) {
-    return;
-  }
-
-  window.__LIGHTDOLLAR_CHARTS_FIXED__ = true;
-
-  const CHART_MARKETS = [
-    { symbol: "R_10", label: "Volatility 10" },
-    { symbol: "1HZ10V", label: "Volatility 10 (1s)" },
-    { symbol: "R_25", label: "Volatility 25" },
-    { symbol: "1HZ25V", label: "Volatility 25 (1s)" },
-    { symbol: "R_50", label: "Volatility 50" },
-    { symbol: "1HZ50V", label: "Volatility 50 (1s)" },
-    { symbol: "R_75", label: "Volatility 75" },
-    { symbol: "1HZ75V", label: "Volatility 75 (1s)" },
-    { symbol: "R_100", label: "Volatility 100" },
-    { symbol: "1HZ100V", label: "Volatility 100 (1s)" },
-    { symbol: "stpRNG", label: "Step Index" },
-    { symbol: "JD10", label: "Jump 10" },
-    { symbol: "JD25", label: "Jump 25" },
-    { symbol: "JD50", label: "Jump 50" },
-    { symbol: "JD75", label: "Jump 75" },
-    { symbol: "JD100", label: "Jump 100" }
-  ];
-
-  const TIMEFRAME_NAMES = {
-    "60": "1 Minute",
-    "120": "2 Minutes",
-    "300": "5 Minutes",
-    "900": "15 Minutes",
-    "1800": "30 Minutes",
-    "3600": "1 Hour"
-  };
-
-  const landing =
-    document.getElementById("landing");
-
-  const hedgeView =
-    document.getElementById("desk");
-
-  const manualView =
-    document.getElementById("manualView");
-
-  const analysisView =
-    document.getElementById("ldAnalysisView") ||
-    document.getElementById("analysisView");
-
-  const signOutButton =
-    document.getElementById("btnOut");
-
-  const footer =
-    document.querySelector("footer");
-
-  if (
-    !landing ||
-    !hedgeView ||
-    !signOutButton ||
-    !footer
-  ) {
-    console.error(
-      "LightDollar Charts: required page elements are missing."
-    );
-
-    return;
-  }
-
-  const navActions =
-    signOutButton.parentElement;
-
-  navActions.classList.add(
-    "ldc-nav-actions"
-  );
-
-  let chartSocket = null;
-  let chartAccounts = [];
-  let chartOpening = false;
-  let chartConnected = false;
-  let chartGeneration = 0;
-  let chartRequestId = 1;
-  let chartSubscriptionId = null;
-  let chartPingTimer = null;
-  let chartReconnectTimer = null;
-  let chartManualClose = false;
-
-  let chart = null;
-  let candleSeries = null;
-  let candleMap = new Map();
-  let currentPipSize = 2;
-
-  const historyRequests =
-    new Map();
-
-  /*
-   * CREATE CHARTS TAB
-   */
-  const chartsTab =
-    document.createElement("button");
-
-  chartsTab.id =
-    "ldcChartsTab";
-
-  chartsTab.type =
-    "button";
-
-  chartsTab.className =
-    "btn ldc-tab";
-
-  chartsTab.textContent =
-    "Charts";
-
-  chartsTab.style.display =
-    "none";
-
-  navActions.insertBefore(
-    chartsTab,
-    signOutButton
-  );
-
-  /*
-   * CREATE CHARTS VIEW
-   */
-  const chartsView =
-    document.createElement("section");
-
-  chartsView.id =
-    "ldcChartsView";
-
-  chartsView.innerHTML = `
-    <div class="card row">
-      <div>
-        <h2 style="margin:0">
-          Candlestick Charts
-        </h2>
-
-        <div class="ldc-status">
-          Historical and live candles using a separate Deriv connection.
-          This does not interrupt the Hedge Bot or Manual Trading.
-        </div>
-      </div>
-
-      <div class="row">
-        <span
-          class="ldc-status disconnected"
-          id="ldcConnectionStatus"
-        >
-          Not connected
-        </span>
-
-        <button
-          class="btn btn-ghost"
-          id="ldcReconnect"
-          type="button"
-        >
-          Reconnect
-        </button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="ldc-toolbar">
-        <div>
-          <label>
-            Charts account
-          </label>
-
-          <select id="ldcAccount"></select>
-        </div>
-
-        <div>
-          <label>
-            Index
-          </label>
-
-          <select id="ldcSymbol"></select>
-        </div>
-
-        <div>
-          <label>
-            Timeframe
-          </label>
-
-          <select id="ldcTimeframe">
-            <option value="60" selected>
-              1 Minute
-            </option>
-
-            <option value="120">
-              2 Minutes
-            </option>
-
-            <option value="300">
-              5 Minutes
-            </option>
-
-            <option value="900">
-              15 Minutes
-            </option>
-
-            <option value="1800">
-              30 Minutes
-            </option>
-
-            <option value="3600">
-              1 Hour
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <label>
-            Feed status
-          </label>
-
-          <div
-            class="ldc-status"
-            id="ldcFeedStatus"
-          >
-            Waiting…
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div
-      class="card ldc-live-price"
-      id="ldcLivePrice"
-    >
-      —
-    </div>
-
-    <div class="card">
-      <div class="ldc-ohlc-grid">
-        <div class="ldc-ohlc-item">
-          <div class="ldc-ohlc-label">
-            Open
-          </div>
-
-          <div
-            class="ldc-ohlc-value"
-            id="ldcOpen"
-          >
-            —
-          </div>
-        </div>
-
-        <div class="ldc-ohlc-item">
-          <div class="ldc-ohlc-label">
-            High
-          </div>
-
-          <div
-            class="ldc-ohlc-value ok"
-            id="ldcHigh"
-          >
-            —
-          </div>
-        </div>
-
-        <div class="ldc-ohlc-item">
-          <div class="ldc-ohlc-label">
-            Low
-          </div>
-
-          <div
-            class="ldc-ohlc-value bad"
-            id="ldcLow"
-          >
-            —
-          </div>
-        </div>
-
-        <div class="ldc-ohlc-item">
-          <div class="ldc-ohlc-label">
-            Close
-          </div>
-
-          <div
-            class="ldc-ohlc-value"
-            id="ldcClose"
-          >
-            —
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="ldc-chart-shell">
-        <div id="ldcCandlestickChart"></div>
-      </div>
-
-      <div class="ldc-credit">
-        Charts by
-        <a
-          href="https://www.tradingview.com/"
-          target="_blank"
-          rel="noopener"
-        >
-          TradingView Lightweight Charts™
-        </a>
-      </div>
-    </div>
-
-    <div class="warn">
-      Candlestick charts display historical and live prices.
-      They do not predict or guarantee profitable trades.
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <strong>
-          Charts log
-        </strong>
-
-        <button
-          class="btn btn-ghost"
-          id="ldcClearLog"
-          type="button"
-        >
-          Clear
-        </button>
-      </div>
-
-      <div
-        class="log ldc-log"
-        id="ldcLog"
-      ></div>
-    </div>
-  `;
-
-  footer.parentNode.insertBefore(
-    chartsView,
-    footer
-  );
-
-  const accountSelector =
-    document.getElementById(
-      "ldcAccount"
-    );
-
-  const symbolSelector =
-    document.getElementById(
-      "ldcSymbol"
-    );
-
-  const timeframeSelector =
-    document.getElementById(
-      "ldcTimeframe"
-    );
-
-  /*
-   * NAVIGATION
-   */
-  function hideCharts() {
-    chartsView.style.display =
-      "none";
-
-    chartsTab.classList.remove(
-      "active"
-    );
-  }
-
-  function removeActiveTabStyles() {
-    navActions
-      .querySelectorAll(
-        ".ld-tab, .btn-tab, .ld-chart-nav-tab, .ldc-tab"
-      )
-      .forEach(function (button) {
-        button.classList.remove(
-          "active"
-        );
-      });
-  }
-
-  function showCharts() {
-    landing.style.display =
-      "none";
-
-    hedgeView.style.display =
-      "none";
-
-    if (manualView) {
-      manualView.style.display =
-        "none";
-    }
-
-    if (analysisView) {
-      analysisView.style.display =
-        "none";
-    }
-
-    chartsView.style.display =
-      "block";
-
-    removeActiveTabStyles();
-
-    chartsTab.classList.add(
-      "active"
-    );
-
-    initialiseCharts()
-      .then(function () {
-        requestAnimationFrame(
-          function () {
-            resizeChart();
-
-            if (
-              !chartConnected &&
-              !chartOpening
-            ) {
-              connectChartSocket(
-                false
-              );
-            }
-          }
-        );
-      });
-  }
-
-  chartsTab.addEventListener(
-    "click",
-    showCharts
-  );
-
-  /*
-   * Any existing Trade Bot / Manual Trading / Analysis tab
-   * must hide the Charts view.
-   */
-  document.addEventListener(
-    "click",
-    function (event) {
-      const button =
-        event.target.closest(
-          "button"
-        );
-
-      if (
-        !button ||
-        button === chartsTab
-      ) {
-        return;
-      }
-
-      const text =
-        button.textContent.trim();
-
-      if (
-        text === "Trade Bot" ||
-        text === "Manual Trading" ||
-        text === "Market Analysis"
-      ) {
-        hideCharts();
-      }
-    },
-    true
-  );
-
-  function revealChartsTab() {
-    chartsTab.style.display =
-      "inline-block";
-  }
-
-  const loginObserver =
-    new MutationObserver(
-      function () {
-        if (
-          sessionStorage.getItem(
-            "ld_access"
-          ) ||
-          hedgeView.style.display ===
-            "block"
-        ) {
-          revealChartsTab();
-        }
-      }
-    );
-
-  loginObserver.observe(
-    hedgeView,
-    {
-      attributes: true,
-      attributeFilter: [
-        "style"
-      ]
-    }
-  );
-
-  if (
-    sessionStorage.getItem(
-      "ld_access"
-    )
-  ) {
-    revealChartsTab();
-  }
-
-  /*
-   * LOGGING AND API
-   */
-  function chartLog(
-    message,
-    type
-  ) {
-    const box =
-      document.getElementById(
-        "ldcLog"
-      );
-
-    const line =
-      document.createElement(
-        "div"
-      );
-
-    line.className =
-      type || "info";
-
-    line.textContent =
-      "[" +
-      new Date()
-        .toLocaleTimeString() +
-      "] " +
-      message;
-
-    box.prepend(
-      line
-    );
-  }
-
-  function setConnectionStatus(
-    message,
-    type
-  ) {
-    const element =
-      document.getElementById(
-        "ldcConnectionStatus"
-      );
-
-    element.textContent =
-      message;
-
-    element.className =
-      "ldc-status " +
-      (
-        type || ""
-      );
-  }
-
-  function headers() {
-    return {
-      Authorization:
-        "Bearer " +
-        (
-          sessionStorage.getItem(
-            "ld_access"
-          ) || ""
-        ),
-      Accept:
-        "application/json",
-      "Content-Type":
-        "application/json"
-    };
-  }
-
-  async function fetchJson(
-    url,
-    options
-  ) {
-    const response =
-      await fetch(
-        url,
-        options
-      );
-
-    const text =
-      await response.text();
-
-    let data = {};
-
-    try {
-      data =
-        text
-          ? JSON.parse(
-              text
-            )
-          : {};
-    } catch (error) {
-      data = {
-        raw:
-          text.slice(
-            0,
-            160
-          )
-      };
-    }
-
-    if (!response.ok) {
-      throw new Error(
-        data.message ||
-        data.error ||
-        "HTTP " +
-        response.status
-      );
-    }
-
-    return data;
-  }
-
-  /*
-   * POPULATE SELECTORS
-   */
-  function populateMarkets() {
-    if (
-      symbolSelector.options.length
-    ) {
-      return;
-    }
-
-    const savedSymbol =
-      localStorage.getItem(
-        "ldc_symbol"
-      ) || "R_10";
-
-    CHART_MARKETS.forEach(
-      function (market) {
-        const option =
-          document.createElement(
-            "option"
-          );
-
-        option.value =
-          market.symbol;
-
-        option.textContent =
-          market.label;
-
-        symbolSelector.appendChild(
-          option
-        );
-      }
-    );
-
-    symbolSelector.value =
-      CHART_MARKETS.some(
-        function (market) {
-          return (
-            market.symbol ===
-            savedSymbol
-          );
-        }
-      )
-        ? savedSymbol
-        : "R_10";
-  }
-
-  async function loadAccounts() {
-    const token =
-      sessionStorage.getItem(
-        "ld_access"
-      );
-
-    if (!token) {
-      throw new Error(
-        "Log in to Deriv first."
-      );
-    }
-
-    const data =
-      await fetchJson(
-        "/proxy/accounts",
-        {
-          headers:
-            headers()
-        }
-      );
-
-    chartAccounts =
-      data &&
-      Array.isArray(
-        data.data
-      )
-        ? data.data
-        : [];
-
-    if (
-      !chartAccounts.length
-    ) {
-      throw new Error(
-        "No chart accounts returned."
-      );
-    }
-
-    const savedIndex =
-      parseInt(
-        localStorage.getItem(
-          "ldc_account"
-        ) || "0",
-        10
-      );
-
-    accountSelector.innerHTML =
-      "";
-
-    chartAccounts.forEach(
-      function (
-        account,
-        index
-      ) {
-        const option =
-          document.createElement(
-            "option"
-          );
-
-        const demo =
-          String(
-            account.account_type ||
-            ""
-          ).toLowerCase() ===
-          "demo";
-
-        option.value =
-          String(
-            index
-          );
-
-        option.textContent =
-          (
-            demo
-              ? "Demo "
-              : "Real "
-          ) +
-          account.account_id +
-          " (" +
-          (
-            account.currency ||
-            ""
-          ) +
-          ")";
-
-        accountSelector.appendChild(
-          option
-        );
-      }
-    );
-
-    accountSelector.value =
-      savedIndex >= 0 &&
-      savedIndex <
-        chartAccounts.length
-        ? String(
-            savedIndex
-          )
-        : "0";
-  }
-
-  /*
-   * CHART CREATION
-   */
-  function createChart() {
-    if (chart) {
-      return;
-    }
-
-    if (
-      typeof LightweightCharts ===
-      "undefined"
-    ) {
-      chartLog(
-        "TradingView Lightweight Charts failed to load.",
-        "bad"
-      );
-
-      document.getElementById(
-        "ldcFeedStatus"
-      ).textContent =
-        "Chart library unavailable";
-
-      return;
-    }
-
-    const container =
-      document.getElementById(
-        "ldcCandlestickChart"
-      );
-
-    chart =
-      LightweightCharts.createChart(
-        container,
-        {
-          layout: {
-            background: {
-              type:
-                LightweightCharts
-                  .ColorType
-                  .Solid,
-              color:
-                "#080e15"
-            },
-            textColor:
-              "#8b9bb0"
-          },
-
-          grid: {
-            vertLines: {
-              color:
-                "rgba(42,53,69,.32)"
-            },
-
-            horzLines: {
-              color:
-                "rgba(42,53,69,.32)"
-            }
-          },
-
-          crosshair: {
-            mode:
-              LightweightCharts
-                .CrosshairMode
-                .Normal
-          },
-
-          rightPriceScale: {
-            borderColor:
-              "#2a3545"
-          },
-
-          timeScale: {
-            borderColor:
-              "#2a3545",
-            timeVisible:
-              true,
-            secondsVisible:
-              false,
-            rightOffset:
-              7,
-            barSpacing:
-              9
-          },
-
-          handleScroll: {
-            mouseWheel:
-              true,
-            pressedMouseMove:
-              true,
-            horzTouchDrag:
-              true,
-            vertTouchDrag:
-              true
-          },
-
-          handleScale: {
-            axisPressedMouseMove:
-              true,
-            mouseWheel:
-              true,
-            pinch:
-              true
-          }
-        }
-      );
-
-    candleSeries =
-      chart.addCandlestickSeries({
-        upColor:
-          "#3ddc97",
-
-        downColor:
-          "#ff5c7a",
-
-        borderUpColor:
-          "#3ddc97",
-
-        borderDownColor:
-          "#ff5c7a",
-
-        wickUpColor:
-          "#3ddc97",
-
-        wickDownColor:
-          "#ff5c7a",
-
-        priceLineVisible:
-          true,
-
-        lastValueVisible:
-          true
-      });
-
-    chart.subscribeCrosshairMove(
-      function (parameter) {
-        if (
-          !parameter ||
-          !parameter.time ||
-          !parameter.seriesData
-        ) {
-          displayLatestOhlc();
-          return;
-        }
-
-        const candle =
-          parameter.seriesData.get(
-            candleSeries
-          );
-
-        if (
-          candle &&
-          candle.open !==
-            undefined
-        ) {
-          updateOhlc(
-            candle
-          );
-        }
-      }
-    );
-
-    resizeChart();
-  }
-
-  function resizeChart() {
-    if (!chart) {
-      return;
-    }
-
-    const container =
-      document.getElementById(
-        "ldcCandlestickChart"
-      );
-
-    if (
-      !container.clientWidth
-    ) {
-      return;
-    }
-
-    chart.resize(
-      container.clientWidth,
-      window.innerWidth <=
-        900
-        ? 480
-        : 600
-    );
-  }
-
-  function formatPrice(
-    value
-  ) {
-    const number =
-      Number(
-        value
-      );
-
-    return Number.isFinite(
-      number
-    )
-      ? number.toFixed(
-          currentPipSize
-        )
-      : "—";
-  }
-
-  function updateOhlc(
-    candle
-  ) {
-    document.getElementById(
-      "ldcOpen"
-    ).textContent =
-      formatPrice(
-        candle.open
-      );
-
-    document.getElementById(
-      "ldcHigh"
-    ).textContent =
-      formatPrice(
-        candle.high
-      );
-
-    document.getElementById(
-      "ldcLow"
-    ).textContent =
-      formatPrice(
-        candle.low
-      );
-
-    document.getElementById(
-      "ldcClose"
-    ).textContent =
-      formatPrice(
-        candle.close
-      );
-  }
-
-  function displayLatestOhlc() {
-    const candles =
-      Array.from(
-        candleMap.values()
-      ).sort(
-        function (
-          first,
-          second
-        ) {
-          return (
-            first.time -
-            second.time
-          );
-        }
-      );
-
-    if (
-      candles.length
-    ) {
-      updateOhlc(
-        candles[
-          candles.length -
-          1
-        ]
-      );
-    }
-  }
-
-  function resetOhlc() {
-    [
-      "ldcOpen",
-      "ldcHigh",
-      "ldcLow",
-      "ldcClose"
-    ].forEach(
-      function (id) {
-        document.getElementById(
-          id
-        ).textContent =
-          "—";
-      }
-    );
-  }
-
-  function renderCandles(
-    fit
-  ) {
-    if (
-      !candleSeries
-    ) {
-      return;
-    }
-
-    const candles =
-      Array.from(
-        candleMap.values()
-      ).sort(
-        function (
-          first,
-          second
-        ) {
-          return (
-            first.time -
-            second.time
-          );
-        }
-      );
-
-    candleSeries.setData(
-      candles
-    );
-
-    displayLatestOhlc();
-
-    if (
-      fit &&
-      candles.length
-    ) {
-      chart.timeScale()
-        .fitContent();
-    }
-  }
-
-  /*
-   * INITIALISE
-   */
-  let chartsInitialised =
-    false;
-
-  async function initialiseCharts() {
-    populateMarkets();
-
-    createChart();
-
-    if (
-      chartsInitialised
-    ) {
-      return;
-    }
-
-    chartsInitialised =
-      true;
-
-    try {
-      await loadAccounts();
-    } catch (error) {
-      chartsInitialised =
-        false;
-
-      setConnectionStatus(
-        "Account load failed",
-        "disconnected"
-      );
-
-      chartLog(
-        error.message,
-        "bad"
-      );
-    }
-  }
-
-  /*
-   * WEBSOCKET
-   */
-  function send(
-    payload
-  ) {
-    if (
-      !chartSocket ||
-      chartSocket.readyState !==
-        WebSocket.OPEN
-    ) {
-      return null;
-    }
-
-    payload.req_id =
-      chartRequestId++;
-
-    chartSocket.send(
-      JSON.stringify(
-        payload
-      )
-    );
-
-    return payload.req_id;
-  }
-
-  async function connectChartSocket(
-    force
-  ) {
-    const token =
-      sessionStorage.getItem(
-        "ld_access"
-      );
-
-    if (!token) {
-      chartLog(
-        "Log in to Deriv first.",
-        "bad"
-      );
-
-      return;
-    }
-
-    if (
-      chartOpening
-    ) {
-      return;
-    }
-
-    if (
-      !force &&
-      chartSocket &&
-      chartSocket.readyState ===
-        WebSocket.OPEN
-    ) {
-      return;
-    }
-
-    chartOpening =
-      true;
-
-    clearTimeout(
-      chartReconnectTimer
-    );
-
-    try {
-      await initialiseCharts();
-
-      if (
-        !chartAccounts.length
-      ) {
-        await loadAccounts();
-      }
-
-      const account =
-        chartAccounts[
-          parseInt(
-            accountSelector.value,
-            10
-          ) || 0
-        ];
-
-      const accountId =
-        account &&
-        account.account_id;
-
-      if (
-        !accountId
-      ) {
-        throw new Error(
-          "No chart account selected."
-        );
-      }
-
-      setConnectionStatus(
-        "Requesting chart OTP…",
-        ""
-      );
-
-      document.getElementById(
-        "ldcFeedStatus"
-      ).textContent =
-        "Requesting OTP…";
-
-      const otp =
-        await fetchJson(
-          "/proxy/accounts/" +
-          encodeURIComponent(
-            accountId
-          ) +
-          "/otp",
-          {
-            method:
-              "POST",
-
-            headers:
-              headers(),
-
-            body:
-              "{}"
-          }
-        );
-
-      const wsUrl =
-        otp &&
-        otp.data &&
-        otp.data.url;
-
-      if (
-        !wsUrl ||
-        !String(
-          wsUrl
-        ).startsWith(
-          "wss://"
-        )
-      ) {
-        throw new Error(
-          "Chart OTP did not return data.url."
-        );
-      }
-
-      openSocket(
-        wsUrl
-      );
-    } catch (error) {
-      chartConnected =
-        false;
-
-      setConnectionStatus(
-        "Connection failed",
-        "disconnected"
-      );
-
-      document.getElementById(
-        "ldcFeedStatus"
-      ).textContent =
-        error.message;
-
-      chartLog(
-        error.message,
-        "bad"
-      );
-    } finally {
-      chartOpening =
-        false;
-    }
-  }
-
-  function openSocket(
-    wsUrl
-  ) {
-    chartGeneration +=
-      1;
-
-    const generation =
-      chartGeneration;
-
-    if (
-      chartSocket
-    ) {
-      try {
-        chartSocket.onclose =
-          null;
-
-        chartSocket.close();
-      } catch (error) {}
-    }
-
-    clearInterval(
-      chartPingTimer
-    );
-
-    chartManualClose =
-      false;
-
-    chartConnected =
-      false;
-
-    chartSubscriptionId =
-      null;
-
-    chartSocket =
-      new WebSocket(
-        wsUrl
-      );
-
-    chartSocket.onopen =
-      function () {
-        if (
-          generation !==
-          chartGeneration
-        ) {
-          return;
-        }
-
-        chartConnected =
-          true;
-
-        setConnectionStatus(
-          "Charts connected",
-          "connected"
-        );
-
-        document.getElementById(
-          "ldcFeedStatus"
-        ).textContent =
-          "Loading candles…";
-
-        chartLog(
-          "Charts socket connected.",
-          "ok"
-        );
-
-        chartPingTimer =
-          setInterval(
-            function () {
-              send({
-                ping:
-                  1
-              });
-            },
-            20000
-          );
-
-        subscribeMarket();
-      };
-
-    chartSocket.onmessage =
-      function (event) {
-        if (
-          generation !==
-          chartGeneration
-        ) {
-          return;
-        }
-
-        let data;
-
-        try {
-          data =
-            JSON.parse(
-              event.data
-            );
-        } catch (error) {
-          return;
-        }
-
-        if (
-          data.error
-        ) {
-          handleError(
-            data
-          );
-
-          return;
-        }
-
-        if (
-          Array.isArray(
-            data.candles
-          )
-        ) {
-          handleCandles(
-            data.candles
-          );
-        }
-
-        if (
-          data.history
-        ) {
-          handleTickHistory(
-            data.history
-          );
-        }
-
-        if (
-          data.tick &&
-          data.tick.quote !==
-            undefined
-        ) {
-          if (
-            data.subscription &&
-            data.subscription.id
-          ) {
-            chartSubscriptionId =
-              data.subscription.id;
-          }
-
-          handleTick(
-            data.tick
-          );
-        }
-      };
-
-    chartSocket.onclose =
-      function (event) {
-        if (
-          generation !==
-          chartGeneration
-        ) {
-          return;
-        }
-
-        clearInterval(
-          chartPingTimer
-        );
-
-        chartConnected =
-          false;
-
-        setConnectionStatus(
-          "Charts disconnected",
-          "disconnected"
-        );
-
-        document.getElementById(
-          "ldcFeedStatus"
-        ).textContent =
-          "Disconnected";
-
-        chartLog(
-          "Charts socket closed: " +
-          event.code,
-          "bad"
-        );
-
-        if (
-          !chartManualClose &&
-          chartsView.style.display ===
-            "block" &&
-          sessionStorage.getItem(
-            "ld_access"
-          )
-        ) {
-          clearTimeout(
-            chartReconnectTimer
-          );
-
-          chartReconnectTimer =
-            setTimeout(
-              function () {
-                connectChartSocket(
-                  true
-                );
-              },
-              5000
-            );
-        }
-      };
-  }
-
-  function handleError(
-    data
-  ) {
-    const message =
-      data.error.message ||
-      data.error.code ||
-      "Chart error";
-
-    const historyType =
-      historyRequests.get(
-        data.req_id
-      );
-
-    historyRequests.delete(
-      data.req_id
-    );
-
-    if (
-      historyType ===
-      "candles"
-    ) {
-      chartLog(
-        "Candle history unavailable. Building candles from historical ticks.",
-        "info"
-      );
-
-      requestTickHistory();
-
-      return;
-    }
-
-    if (
-      historyType ===
-      "ticks"
-    ) {
-      chartLog(
-        "Historical ticks unavailable. Building candles from live prices.",
-        "info"
-      );
-
-      document.getElementById(
-        "ldcFeedStatus"
-      ).textContent =
-        "Live candles only";
-
-      return;
-    }
-
-    chartLog(
-      message,
-      "bad"
-    );
-  }
-
-  /*
-   * MARKET AND HISTORY
-   */
-  function subscribeMarket() {
-    if (
-      !chartSocket ||
-      chartSocket.readyState !==
-        WebSocket.OPEN
-    ) {
-      return;
-    }
-
-    if (
-      chartSubscriptionId
-    ) {
-      send({
-        forget:
-          chartSubscriptionId
-      });
-
-      chartSubscriptionId =
-        null;
-    }
-
-    candleMap.clear();
-
-    if (
-      candleSeries
-    ) {
-      candleSeries.setData(
-        []
-      );
-    }
-
-    resetOhlc();
-
-    document.getElementById(
-      "ldcLivePrice"
-    ).textContent =
-      "—";
-
-    localStorage.setItem(
-      "ldc_symbol",
-      symbolSelector.value
-    );
-
-    requestCandleHistory();
-
-    send({
-      ticks:
-        symbolSelector.value,
-      subscribe:
-        1
-    });
-
-    chartLog(
-      "Subscribed to " +
-      symbolSelector.value +
-      " · " +
-      TIMEFRAME_NAMES[
-        timeframeSelector.value
-      ] +
-      ".",
-      "info"
-    );
-  }
-
-  function requestCandleHistory() {
-    candleMap.clear();
-
-    if (
-      candleSeries
-    ) {
-      candleSeries.setData(
-        []
-      );
-    }
-
-    document.getElementById(
-      "ldcFeedStatus"
-    ).textContent =
-      "Loading historical candles…";
-
-    const requestId =
-      send({
-        ticks_history:
-          symbolSelector.value,
-
-        adjust_start_time:
-          1,
-
-        count:
-          1000,
-
-        end:
-          "latest",
-
-        granularity:
-          parseInt(
-            timeframeSelector.value,
-            10
-          ),
-
-        style:
-          "candles"
-      });
-
-    if (
-      requestId !==
-      null
-    ) {
-      historyRequests.set(
-        requestId,
-        "candles"
-      );
-    }
-  }
-
-  function requestTickHistory() {
-    const requestId =
-      send({
-        ticks_history:
-          symbolSelector.value,
-
-        adjust_start_time:
-          1,
-
-        count:
-          5000,
-
-        end:
-          "latest",
-
-        style:
-          "ticks"
-      });
-
-    if (
-      requestId !==
-      null
-    ) {
-      historyRequests.set(
-        requestId,
-        "ticks"
-      );
-    }
-  }
-
-  function handleCandles(
-    candles
-  ) {
-    candleMap.clear();
-
-    candles.forEach(
-      function (item) {
-        const time =
-          Number(
-            item.epoch ||
-            item.open_time ||
-            item.time
-          );
-
-        const open =
-          Number(
-            item.open
-          );
-
-        const high =
-          Number(
-            item.high
-          );
-
-        const low =
-          Number(
-            item.low
-          );
-
-        const close =
-          Number(
-            item.close
-          );
-
-        if (
-          Number.isFinite(
-            time
-          ) &&
-          Number.isFinite(
-            open
-          ) &&
-          Number.isFinite(
-            high
-          ) &&
-          Number.isFinite(
-            low
-          ) &&
-          Number.isFinite(
-            close
-          )
-        ) {
-          candleMap.set(
-            time,
-            {
-              time:
-                time,
-
-              open:
-                open,
-
-              high:
-                high,
-
-              low:
-                low,
-
-              close:
-                close
-            }
-          );
-        }
-      }
-    );
-
-    renderCandles(
-      true
-    );
-
-    document.getElementById(
-      "ldcFeedStatus"
-    ).textContent =
-      "Historical candles loaded · live";
-
-    chartLog(
-      "Loaded " +
-      candleMap.size +
-      " candles.",
-      "ok"
-    );
-  }
-
-  function handleTickHistory(
-    history
-  ) {
-    const prices =
-      Array.isArray(
-        history.prices
-      )
-        ? history.prices
-        : [];
-
-    const times =
-      Array.isArray(
-        history.times
-      )
-        ? history.times
-        : [];
-
-    candleMap.clear();
-
-    prices.forEach(
-      function (
-        price,
-        index
-      ) {
-        updateCandle(
-          Number(
-            price
-          ),
-
-          Number(
-            times[
-              index
-            ]
-          ),
-
-          false
-        );
-      }
-    );
-
-    renderCandles(
-      true
-    );
-
-    document.getElementById(
-      "ldcFeedStatus"
-    ).textContent =
-      "Candles built from historical ticks · live";
-
-    chartLog(
-      "Built " +
-      candleMap.size +
-      " candles from ticks.",
-      "ok"
-    );
-  }
-
-  function updateCandle(
-    quote,
-    epoch,
-    live
-  ) {
-    if (
-      !Number.isFinite(
-        quote
-      ) ||
-      !Number.isFinite(
-        epoch
-      )
-    ) {
-      return;
-    }
-
-    const granularity =
-      parseInt(
-        timeframeSelector.value,
-        10
-      );
-
-    const time =
-      Math.floor(
-        epoch /
-        granularity
-      ) *
-      granularity;
-
-    let candle =
-      candleMap.get(
-        time
-      );
-
-    if (
-      !candle
-    ) {
-      candle = {
-        time:
-          time,
-
-        open:
-          quote,
-
-        high:
-          quote,
-
-        low:
-          quote,
-
-        close:
-          quote
-      };
-
-      candleMap.set(
-        time,
-        candle
-      );
-    } else {
-      candle.high =
-        Math.max(
-          candle.high,
-          quote
-        );
-
-      candle.low =
-        Math.min(
-          candle.low,
-          quote
-        );
-
-      candle.close =
-        quote;
-    }
-
-    if (
-      live &&
-      candleSeries
-    ) {
-      candleSeries.update(
-        candle
-      );
-
-      updateOhlc(
-        candle
-      );
-    }
-  }
-
-  function handleTick(
-    tick
-  ) {
-    const quote =
-      Number(
-        tick.quote
-      );
-
-    const epoch =
-      Number(
-        tick.epoch
-      ) ||
-      Math.floor(
-        Date.now() /
-        1000
-      );
-
-    if (
-      !Number.isFinite(
-        quote
-      )
-    ) {
-      return;
-    }
-
-    if (
-      Number.isFinite(
-        Number(
-          tick.pip_size
-        )
-      )
-    ) {
-      currentPipSize =
-        Number(
-          tick.pip_size
-        );
-    }
-
-    document.getElementById(
-      "ldcLivePrice"
-    ).textContent =
-      formatPrice(
-        quote
-      );
-
-    document.getElementById(
-      "ldcFeedStatus"
-    ).textContent =
-      "Receiving live ticks";
-
-    updateCandle(
-      quote,
-      epoch,
-      true
-    );
-  }
-
-  /*
-   * EVENTS
-   */
-  document.getElementById(
-    "ldcReconnect"
-  ).addEventListener(
-    "click",
-    function () {
-      connectChartSocket(
-        true
-      );
-    }
-  );
-
-  accountSelector.addEventListener(
-    "change",
-    function () {
-      localStorage.setItem(
-        "ldc_account",
-        accountSelector.value
-      );
-
-      connectChartSocket(
-        true
-      );
-    }
-  );
-
-  symbolSelector.addEventListener(
-    "change",
-    function () {
-      subscribeMarket();
-    }
-  );
-
-  timeframeSelector.addEventListener(
-    "change",
-    function () {
-      localStorage.setItem(
-        "ldc_timeframe",
-        timeframeSelector.value
-      );
-
-      requestCandleHistory();
-    }
-  );
-
-  document.getElementById(
-    "ldcClearLog"
-  ).addEventListener(
-    "click",
-    function () {
-      document.getElementById(
-        "ldcLog"
-      ).innerHTML =
-        "";
-    }
-  );
-
-  window.addEventListener(
-    "resize",
-    function () {
-      if (
-        chartsView.style.display ===
-        "block"
-      ) {
-        resizeChart();
-      }
-    }
-  );
-
-  /*
-   * INITIALISE
-   */
-  let initialised =
-    false;
-
-  async function initialiseCharts() {
-    populateMarkets();
-
-    const savedTimeframe =
-      localStorage.getItem(
-        "ldc_timeframe"
-      );
-
-    if (
-      savedTimeframe &&
-      TIMEFRAME_NAMES[
-        savedTimeframe
-      ]
-    ) {
-      timeframeSelector.value =
-        savedTimeframe;
-    }
-
-    createChart();
-
-    if (
-      initialised
-    ) {
-      return;
-    }
-
-    initialised =
-      true;
-
-    try {
-      await loadAccounts();
-    } catch (error) {
-      initialised =
-        false;
-
-      setConnectionStatus(
-        "Account load failed",
-        "disconnected"
-      );
-
-      chartLog(
-        error.message,
-        "bad"
-      );
-    }
-  }
-
-  /*
-   * CLEANUP
-   */
-  window.addEventListener(
-    "beforeunload",
-    function () {
-      chartManualClose =
-        true;
-
-      clearTimeout(
-        chartReconnectTimer
-      );
-
-      clearInterval(
-        chartPingTimer
-      );
-
-      if (
-        chartSocket
-      ) {
-        try {
-          chartSocket.onclose =
-            null;
-
-          chartSocket.close();
-        } catch (error) {}
-      }
-    }
-  );
-})();
-</script>
 <!-- ===== LD AUTOBOT START ===== -->
 <style>
 #abView{display:none;position:relative;z-index:1;max-width:960px;margin:0 auto;padding:24px 24px 100px}
@@ -7667,5 +5379,308 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD GUIDED TOUR END ===== -->
+<!-- ===== LD CHARTS V4 START ===== -->
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js'"></script>
+<style>
+  #ldcView{display:none;position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:24px}
+  #ldcMain{width:100%;height:420px}
+  #ldcRsi{width:100%;height:150px}
+  @media(max-width:720px){#ldcMain{height:320px}#ldcRsi{height:130px}}
+  .ldc-price{font-family:ui-monospace,monospace;font-size:26px;font-weight:900;color:var(--up)}
+  .ldc-toggles{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+  .ldc-chk{display:inline-flex;gap:8px;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text);cursor:pointer}
+  .ldc-chk input{width:auto;margin:0;accent-color:var(--up)}
+  .ldc-rsi-wrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+  .ldc-rsi-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .ldc-rsi-head b{font-family:ui-monospace,monospace;font-size:13px}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (window.__LDC4__) return; window.__LDC4__ = true;
+
+  const MK = [["R_10","Volatility 10"],["1HZ10V","Volatility 10 (1s)"],["R_25","Volatility 25"],["1HZ25V","Volatility 25 (1s)"],["R_50","Volatility 50"],["1HZ50V","Volatility 50 (1s)"],["R_75","Volatility 75"],["1HZ75V","Volatility 75 (1s)"],["R_100","Volatility 100"],["1HZ100V","Volatility 100 (1s)"],["stpRNG","Step Index"],["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]];
+  const TF = [[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"],[300,"5 minutes"],[600,"10 minutes"],[900,"15 minutes"],[1800,"30 minutes"],[3600,"1 hour"],[14400,"4 hours"],[86400,"1 day"]];
+
+  const $ = id => document.getElementById(id);
+  const desk = $("desk"), out = $("btnOut"), nav = out.parentElement, footer = document.querySelector("footer");
+  nav.classList.add("ld-nav-actions");
+
+  const tab = document.createElement("button");
+  tab.type = "button"; tab.className = "btn ld-tab"; tab.textContent = "Charts"; tab.style.display = "none";
+  nav.insertBefore(tab, out);
+
+  const view = document.createElement("section");
+  view.id = "ldcView";
+  view.innerHTML = `
+    <div class="card row">
+      <div><h2 style="margin:0">Charts</h2><div class="note">Live candlesticks with Bollinger Bands (20, 2) and RSI (14).</div></div>
+      <span id="ldcConn" class="note">Not connected</span>
+    </div>
+    <div class="card">
+      <div class="grid3">
+        <div><label>Market</label><select id="ldcSym"></select></div>
+        <div><label>Timeframe</label><select id="ldcTf"></select></div>
+        <div><label>Chart type</label><select id="ldcType"><option value="candles">Candles</option><option value="line">Line</option></select></div>
+      </div>
+      <div class="ldc-toggles">
+        <label class="ldc-chk"><input type="checkbox" id="ldcBb" checked> Bollinger Bands (20, 2)</label>
+        <label class="ldc-chk"><input type="checkbox" id="ldcRsiChk" checked> RSI (14)</label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><strong id="ldcTitle">—</strong><span class="ldc-price" id="ldcPrice">—</span></div>
+      <div id="ldcMain" style="margin-top:10px"></div>
+      <div class="ldc-rsi-wrap" id="ldcRsiWrap">
+        <div class="ldc-rsi-head"><span>RSI (14) · 70 / 30</span><b id="ldcRsiVal">—</b></div>
+        <div id="ldcRsi"></div>
+      </div>
+    </div>`;
+  footer.parentNode.insertBefore(view, footer);
+
+  $("ldcSym").innerHTML = MK.map(m => `<option value="${m[0]}">${m[1]}</option>`).join("");
+  $("ldcTf").innerHTML = TF.map(t => `<option value="${t[0]}">${t[1]}</option>`).join("");
+  $("ldcSym").value = localStorage.getItem("ldc_sym") || "R_75";
+  $("ldcTf").value = localStorage.getItem("ldc_tf") || "60";
+  $("ldcBb").checked = localStorage.getItem("ldc_bb") !== "0";
+  $("ldcRsiChk").checked = localStorage.getItem("ldc_rsi") !== "0";
+
+  setInterval(() => { tab.style.display = sessionStorage.getItem("ld_access") ? "inline-block" : "none"; }, 1000);
+
+  tab.onclick = () => {
+    document.querySelectorAll(".ld-tab").forEach(b => b.classList.remove("active"));
+    tab.classList.add("active");
+    ["desk","mtView","abView","dbView","landing"].forEach(id => { if ($(id)) $(id).style.display = "none"; });
+    view.style.display = "block";
+    init();
+  };
+  document.addEventListener("click", e => {
+    const b = e.target.closest(".ld-tab");
+    if (b && b !== tab) { view.style.display = "none"; tab.classList.remove("active"); }
+  }, true);
+
+  let chart = null, main = null, bbUp = null, bbMid = null, bbLo = null;
+  let rsiChart = null, rsiLine = null;
+  let bars = [], dec = 2, sock = null, rid = 1, gen = 0, opening = false, subId = null, candReq = null, local = false, ping = null, syncing = false;
+
+  const baseOpts = extra => Object.assign({
+    autoSize: true,
+    layout: { background:{ type:"solid", color:"transparent" }, textColor:"#8b9bb0", fontSize:11 },
+    grid: { vertLines:{ color:"rgba(255,255,255,.04)" }, horzLines:{ color:"rgba(255,255,255,.05)" } },
+    rightPriceScale: { borderColor:"#2a3545" },
+    crosshair: { mode:0 }
+  }, extra);
+
+  const pt = a => $("ldcType").value === "candles" ? a : a.map(b => ({ time:b.time, value:b.close }));
+
+  function applyFmt() {
+    const pf = { type:"price", precision:dec, minMove:Math.pow(10, -dec) };
+    [main, bbUp, bbMid, bbLo].forEach(s => { if (s) s.applyOptions({ priceFormat:pf }); });
+  }
+
+  function makeMain() {
+    if (main) chart.removeSeries(main);
+    main = $("ldcType").value === "candles"
+      ? chart.addCandlestickSeries({ upColor:"#3ddc97", downColor:"#ff5c7a", borderVisible:false, wickUpColor:"#3ddc97", wickDownColor:"#ff5c7a" })
+      : chart.addLineSeries({ color:"#3ddc97", lineWidth:2 });
+    applyFmt();
+    main.setData(pt(bars));
+  }
+
+  function init() {
+    if (!window.LightweightCharts) { $("ldcConn").textContent = "Chart library failed to load. Refresh."; return; }
+    if (!chart) {
+      chart = LightweightCharts.createChart($("ldcMain"), baseOpts({ timeScale:{ borderColor:"#2a3545", timeVisible:true, secondsVisible:false } }));
+      makeMain();
+      const mkBb = (col, w, dash) => chart.addLineSeries({ color:col, lineWidth:w, lineStyle:dash ? 2 : 0, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false });
+      bbUp = mkBb("#73c7ff", 1.5, false);
+      bbMid = mkBb("#f5c15c", 1, true);
+      bbLo = mkBb("#73c7ff", 1.5, false);
+      applyFmt();
+
+      rsiChart = LightweightCharts.createChart($("ldcRsi"), baseOpts({ timeScale:{ visible:false } }));
+      rsiLine = rsiChart.addLineSeries({ color:"#c084fc", lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false });
+      rsiLine.createPriceLine({ price:70, color:"rgba(255,92,122,.6)", lineWidth:1, lineStyle:2, axisLabelVisible:true });
+      rsiLine.createPriceLine({ price:30, color:"rgba(61,220,151,.6)", lineWidth:1, lineStyle:2, axisLabelVisible:true });
+
+      chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
+        if (!r || syncing || !rsiChart) return;
+        syncing = true;
+        try { rsiChart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
+        syncing = false;
+      });
+      rsiChart.timeScale().subscribeVisibleLogicalRangeChange(r => {
+        if (!r || syncing || !chart) return;
+        syncing = true;
+        try { chart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
+        syncing = false;
+      });
+      toggleInds();
+    }
+    if (!sock || sock.readyState > 1) connect();
+  }
+
+  function toggleInds() {
+    const showBb = $("ldcBb").checked, showRsi = $("ldcRsiChk").checked;
+    localStorage.setItem("ldc_bb", showBb ? "1" : "0");
+    localStorage.setItem("ldc_rsi", showRsi ? "1" : "0");
+    [bbUp, bbMid, bbLo].forEach(s => { if (s) s.applyOptions({ visible:showBb }); });
+    $("ldcRsiWrap").style.display = showRsi ? "block" : "none";
+    drawInds();
+  }
+
+  function drawInds() {
+    if (!chart || !bars.length) return;
+    const c = bars.map(b => b.close), t = bars.map(b => b.time);
+
+    if ($("ldcBb").checked) {
+      const n = 20, up = [], mid = [], lo = [];
+      for (let i = n - 1; i < c.length; i++) {
+        let sum = 0; for (let j = i - n + 1; j <= i; j++) sum += c[j];
+        const m = sum / n;
+        let q = 0; for (let j = i - n + 1; j <= i; j++) q += (c[j] - m) * (c[j] - m);
+        const sd = Math.sqrt(q / n);
+        up.push({ time:t[i], value:m + 2 * sd });
+        mid.push({ time:t[i], value:m });
+        lo.push({ time:t[i], value:m - 2 * sd });
+      }
+      bbUp.setData(up); bbMid.setData(mid); bbLo.setData(lo);
+    }
+
+    if ($("ldcRsiChk").checked && rsiLine) {
+      const n = 14, out = [];
+      if (c.length > n) {
+        let g = 0, l = 0;
+        for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
+        g /= n; l /= n;
+        out.push({ time:t[n], value:l === 0 ? 100 : 100 - 100 / (1 + g / l) });
+        for (let i = n + 1; i < c.length; i++) {
+          const d = c[i] - c[i - 1];
+          g = (g * (n - 1) + Math.max(d, 0)) / n;
+          l = (l * (n - 1) + Math.max(-d, 0)) / n;
+          out.push({ time:t[i], value:l === 0 ? 100 : 100 - 100 / (1 + g / l) });
+        }
+      }
+      rsiLine.setData(out);
+      const last = out[out.length - 1];
+      const rv = $("ldcRsiVal");
+      if (last) {
+        rv.textContent = last.value.toFixed(1);
+        rv.style.color = last.value >= 70 ? "var(--down)" : last.value <= 30 ? "var(--up)" : "var(--text)";
+      } else rv.textContent = "—";
+    }
+
+    const r = chart.timeScale().getVisibleLogicalRange();
+    if (r && rsiChart) { try { rsiChart.timeScale().setVisibleLogicalRange(r); } catch (e) {} }
+  }
+
+  // ---------- Connection ----------
+  const hdr = () => ({ Authorization:"Bearer " + (sessionStorage.getItem("ld_access") || ""), Accept:"application/json", "Content-Type":"application/json" });
+  async function gj(u, o) { const r = await fetch(u, o), t = await r.text(); let d = {}; try { d = t ? JSON.parse(t) : {}; } catch (e) {} if (!r.ok) throw new Error(d.message || d.error || "HTTP " + r.status); return d; }
+
+  async function connect() {
+    if (opening) return; opening = true;
+    try {
+      const a = await gj("/proxy/accounts", { headers:hdr() }), acc = (a.data || [])[0];
+      if (!acc) throw new Error("No accounts");
+      $("ldcConn").textContent = "Connecting…";
+      const o = await gj("/proxy/accounts/" + encodeURIComponent(acc.account_id) + "/otp", { method:"POST", headers:hdr(), body:"{}" });
+      if (!o.data || !o.data.url) throw new Error("OTP had no URL");
+      openSock(o.data.url);
+    } catch (e) { $("ldcConn").textContent = "Connection failed: " + e.message; $("ldcConn").style.color = "var(--down)"; }
+    finally { opening = false; }
+  }
+
+  function send(p) { if (!sock || sock.readyState !== 1) return null; p.req_id = rid++; sock.send(JSON.stringify(p)); return p.req_id; }
+
+  function openSock(url) {
+    const g = ++gen;
+    if (sock) { try { sock.onclose = null; sock.close(); } catch (e) {} }
+    clearInterval(ping);
+    sock = new WebSocket(url);
+    sock.onopen = () => { if (g !== gen) return; $("ldcConn").textContent = "● Live"; $("ldcConn").style.color = "var(--up)"; ping = setInterval(() => send({ ping:1 }), 25000); load(); };
+    sock.onmessage = ev => { if (g === gen) onMsg(ev); };
+    sock.onclose = () => { if (g !== gen) return; clearInterval(ping); $("ldcConn").textContent = "Reconnecting…"; $("ldcConn").style.color = "var(--down)"; setTimeout(() => { if (view.style.display === "block") connect(); }, 3000); };
+  }
+
+  function load() {
+    if (subId) { send({ forget:subId }); subId = null; }
+    bars = []; local = false;
+    if (main) main.setData([]);
+    [bbUp, bbMid, bbLo, rsiLine].forEach(s => { if (s) s.setData([]); });
+    $("ldcTitle").textContent = $("ldcSym").selectedOptions[0].text + " · " + $("ldcTf").selectedOptions[0].text;
+    $("ldcPrice").textContent = "…";
+    candReq = send({ ticks_history:$("ldcSym").value, end:"latest", count:1000, style:"candles", granularity:+$("ldcTf").value, subscribe:1 });
+  }
+
+  function setDec(p, s) {
+    let d = Number.isInteger(p) ? p : null;
+    if (d === null && s) { const x = String(s), i = x.indexOf("."); d = i < 0 ? 0 : x.length - i - 1; }
+    if (d !== null && d !== dec) { dec = Math.max(0, d); applyFmt(); }
+  }
+
+  function dedupSort(list) {
+    const map = new Map();
+    list.forEach(b => { if (isFinite(b.time) && isFinite(b.close)) map.set(b.time, b); });
+    return Array.from(map.values()).sort((a, b) => a.time - b.time);
+  }
+
+  function push(b) {
+    const l = bars[bars.length - 1];
+    if (l && b.time === l.time) bars[bars.length - 1] = b;
+    else if (!l || b.time > l.time) { bars.push(b); if (bars.length > 3000) bars.shift(); }
+    else return;
+    main.update(pt([b])[0]);
+    $("ldcPrice").textContent = b.close.toFixed(dec);
+    drawInds();
+  }
+
+  function onMsg(ev) {
+    let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    const sym = $("ldcSym").value, tf = +$("ldcTf").value;
+    if (d.error) { if (d.req_id === candReq) { local = true; send({ ticks_history:sym, end:"latest", count:5000, style:"ticks" }); send({ ticks:sym, subscribe:1 }); } return; }
+    if (d.candles && d.req_id === candReq) {
+      if (d.subscription) subId = d.subscription.id;
+      bars = dedupSort(d.candles.map(c => ({ time:+c.epoch, open:+c.open, high:+c.high, low:+c.low, close:+c.close })));
+      setDec(d.pip_size, bars.length && bars[bars.length - 1].close);
+      main.setData(pt(bars));
+      if (bars.length) $("ldcPrice").textContent = bars[bars.length - 1].close.toFixed(dec);
+      chart.timeScale().setVisibleLogicalRange({ from:Math.max(0, bars.length - 120), to:bars.length + 5 });
+      drawInds();
+    }
+    if (d.ohlc && !local && d.ohlc.symbol === sym && +d.ohlc.granularity === tf) {
+      if (d.subscription) subId = d.subscription.id;
+      setDec(d.ohlc.pip_size);
+      push({ time:+d.ohlc.open_time, open:+d.ohlc.open, high:+d.ohlc.high, low:+d.ohlc.low, close:+d.ohlc.close });
+    }
+    if (d.history && local) {
+      const p = (d.history.prices || []).map(Number), t = (d.history.times || []).map(Number);
+      setDec(d.pip_size, p[p.length - 1]);
+      const raw = [];
+      p.forEach((v, i) => { const b = Math.floor(t[i] / tf) * tf, c = raw[raw.length - 1]; if (!c || c.time !== b) raw.push({ time:b, open:v, high:v, low:v, close:v }); else { c.high = Math.max(c.high, v); c.low = Math.min(c.low, v); c.close = v; } });
+      bars = dedupSort(raw);
+      main.setData(pt(bars));
+      if (bars.length) $("ldcPrice").textContent = bars[bars.length - 1].close.toFixed(dec);
+      chart.timeScale().setVisibleLogicalRange({ from:Math.max(0, bars.length - 120), to:bars.length + 5 });
+      drawInds();
+    }
+    if (d.tick && local && d.tick.symbol === sym) {
+      if (d.subscription) subId = d.subscription.id;
+      setDec(d.tick.pip_size);
+      const v = +d.tick.quote, b = Math.floor(+d.tick.epoch / tf) * tf, c = bars[bars.length - 1];
+      if (c && c.time === b) push({ time:b, open:c.open, high:Math.max(c.high, v), low:Math.min(c.low, v), close:v });
+      else push({ time:b, open:v, high:v, low:v, close:v });
+    }
+  }
+
+  $("ldcBb").onchange = toggleInds;
+  $("ldcRsiChk").onchange = toggleInds;
+  $("ldcSym").onchange = () => { localStorage.setItem("ldc_sym", $("ldcSym").value); load(); };
+  $("ldcTf").onchange = () => { localStorage.setItem("ldc_tf", $("ldcTf").value); load(); };
+  $("ldcType").onchange = () => { if (chart) makeMain(); };
+  window.addEventListener("beforeunload", () => { if (sock) { sock.onclose = null; sock.close(); } });
+})();
+</script>
+<!-- ===== LD CHARTS V4 END ===== -->
 </body>
 </html>
