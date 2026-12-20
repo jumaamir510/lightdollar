@@ -5670,5 +5670,294 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD CHARTS V4 END ===== -->
+<!-- ===== LD SPDBOT START ===== -->
+<style>
+  #spdView{display:none;position:relative;z-index:1;max-width:960px;margin:0 auto;padding:24px 24px 100px}
+  .spd-dur{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .spd-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+  @media(max-width:600px){.spd-actions{grid-template-columns:1fr}}
+  .spd-sell{background:linear-gradient(135deg,#f5c15c,#d99b26);color:#1a1300;border:0;padding:14px}
+  .spd-run{padding:14px;font-size:15px;letter-spacing:.06em}
+  .spd-run.stop{background:var(--down);color:#fff}
+  #spdPill{position:fixed;left:14px;bottom:76px;z-index:9400;display:none;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:rgba(12,19,28,.96);border:1px solid var(--up);font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #spdPill b{font-family:ui-monospace,monospace}
+</style>
+<script>
+(function(){
+"use strict";
+if(window.__LD_SPD__)return;window.__LD_SPD__=true;
+const $=id=>document.getElementById(id);
+
+const MK=[
+  ["Volatility",[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]]],
+  ["Volatility (1s)",[["1HZ10V","Volatility 10 (1s)"],["1HZ15V","Volatility 15 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ30V","Volatility 30 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ90V","Volatility 90 (1s)"],["1HZ100V","Volatility 100 (1s)"]]],
+  ["Step Indices",[["stpRNG","Step Index 100"],["stpRNG2","Step Index 200"],["stpRNG3","Step Index 300"],["stpRNG4","Step Index 400"],["stpRNG5","Step Index 500"]]],
+  ["Jump & Daily",[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"],["RDBEAR","Bear Market Index"],["RDBULL","Bull Market Index"]]]
+];
+const CT={CALLE:"Rise or Equal",PUTE:"Fall or Equal",CALL:"Rise",PUT:"Fall"};
+const UNIT={
+  t:{label:"Ticks (1–10)",min:1,max:10,def:5,hint:"Deriv tick rule: 1 to 10 ticks."},
+  s:{label:"Seconds (min 15)",min:15,max:86400,def:15,hint:"Deriv seconds rule: minimum 15s (some indices allow 15s–86400s)."},
+  m:{label:"Minutes (1–1440)",min:1,max:1440,def:1,hint:"Deriv minutes rule: 1 to 1440 minutes."},
+  h:{label:"Hours (1–24)",min:1,max:24,def:1,hint:"Deriv hours rule: 1 to 24 hours."},
+  d:{label:"Days (1–365)",min:1,max:365,def:1,hint:"Deriv days rule: 1 to 365 days."}
+};
+
+const out=$("btnOut"),nav=out.parentElement,footer=document.querySelector("footer");
+nav.classList.add("ld-nav-actions");
+const tab=document.createElement("button");
+tab.type="button";tab.className="btn ld-tab";tab.textContent="SPD Bot";tab.style.display="none";
+nav.insertBefore(tab,out);
+
+const view=document.createElement("section");
+view.id="spdView";
+view.innerHTML=`
+<div class="card row"><div><h2 style="margin:0">SPD Bot</h2><div class="note">Rise / Fall &amp; Rise or Equal / Fall or Equal across Continuous &amp; Step Indices, with multi-unit duration, expiry countdown &amp; release offer.</div></div><span id="spdConn" class="note">Not connected</span></div>
+<div class="card"><strong>Trading controls</strong><div class="grid">
+  <div><label>Account</label><select id="spdAcc"></select></div>
+  <div><label>Market</label><select id="spdSym">${MK.map(([g,items])=>`<optgroup label="${g}">${items.map(m=>`<option value="${m[0]}">${m[1]}</option>`).join("")}</optgroup>`).join("")}</select></div>
+  <div><label>Contract type</label><select id="spdCt">${Object.keys(CT).map(k=>`<option value="${k}">${CT[k]}</option>`).join("")}</select></div>
+  <div><label>Initial stake (USD)</label><input id="spdSt" type="number" min="0.35" step="0.01" value="0.35"></div>
+  <div><label id="spdDurLbl">Duration (Ticks 1–10)</label><div class="spd-dur"><input id="spdTk" type="number" min="1" max="10" value="5"><select id="spdUnit"><option value="t">Ticks</option><option value="s">Seconds</option><option value="m">Minutes</option><option value="h">Hours</option><option value="d">Days</option></select></div><div id="spdDurHint" class="note"></div></div>
+</div></div>
+<div class="card"><strong>Martingale</strong><div class="grid3">
+  <div><label>Martingale</label><select id="spdMg"><option value="1">On</option><option value="0">Off</option></select></div>
+  <div><label>Stake multiplier</label><input id="spdMul" type="number" min="1" step="0.1" value="2"></div>
+  <div><label>Max recovery steps</label><input id="spdMax" type="number" min="1" max="20" value="5"></div>
+</div></div>
+<div class="card"><strong>Risk targets</strong><div class="grid">
+  <div><label>Take profit (USD)</label><input id="spdTp" type="number" min="0" step="0.01" value="5"></div>
+  <div><label>Stop loss (USD)</label><input id="spdSl" type="number" min="0" step="0.01" value="5"></div>
+</div></div>
+<div class="spd-actions">
+  <button class="btn btn-up spd-run" type="button" id="spdRun">▶ RUN SPD BOT</button>
+  <button class="btn spd-sell" type="button" id="spdSell" disabled>💰 Release Offer (No open trade)</button>
+</div>
+<div class="card"><strong>Live monitor</strong><div class="grid3 tally" style="margin-top:8px">
+  <div>Status<br><b id="spdStatus">Idle</b></div>
+  <div>Balance<br><b id="spdBal">—</b></div>
+  <div>Net P/L<br><b id="spdNet">$0.00</b></div>
+  <div>Total profit<br><b class="ok" id="spdW">$0.00</b></div>
+  <div>Total loss<br><b class="bad" id="spdL">$0.00</b></div>
+  <div>Won / Lost<br><b id="spdWL">0 / 0</b></div>
+  <div>Next stake<br><b id="spdNext">—</b></div>
+  <div>Martingale step<br><b id="spdStep">0</b></div>
+  <div>Expiry countdown<br><b id="spdTimer" style="color:var(--gold)">—</b></div>
+</div>
+<div class="note" id="spdOpenInfo" style="margin-top:10px">Active trade: None</div>
+</div>
+<div class="card"><div class="row"><strong>Journal</strong><button class="btn btn-ghost" type="button" id="spdClr">Clear</button></div><div class="log" id="spdLog"></div></div>`;
+footer.parentNode.insertBefore(view,footer);
+
+const pill=document.createElement("div");
+pill.id="spdPill";
+pill.innerHTML=`<span>SPD: <b id="spdPS">Running</b></span><span>⏳ <b id="spdPT">—</b></span><span>P/L <b id="spdPP">$0.00</b></span><button class="btn btn-stop" type="button" id="spdPStop" style="padding:4px 10px;font-size:11px">Stop</button>`;
+document.body.appendChild(pill);
+
+function openTab(){
+  document.querySelectorAll(".ld-tab").forEach(b=>b.classList.remove("active"));
+  tab.classList.add("active");
+  ["desk","mtView","ldcView","chView","dbView","abView","landing"].forEach(id=>{if($(id))$(id).style.display="none";});
+  view.style.display="block";
+  loadAcc();
+}
+tab.onclick=openTab;
+document.addEventListener("click",e=>{const b=e.target.closest(".ld-tab");if(b&&b!==tab){view.style.display="none";tab.classList.remove("active");}},true);
+setInterval(()=>{
+  const on=!!sessionStorage.getItem("ld_access");
+  tab.style.display=on?"inline-block":"none";
+  pill.style.display=(on&&(running||openId)&&view.style.display!=="block")?"flex":"none";
+},800);
+
+function syncUnit(resetVal){
+  const u=UNIT[$("spdUnit").value];
+  $("spdDurLbl").textContent="Duration ("+u.label+")";
+  $("spdTk").min=u.min;$("spdTk").max=u.max;
+  if(resetVal||+$("spdTk").value<u.min||+$("spdTk").value>u.max)$("spdTk").value=u.def;
+  $("spdDurHint").textContent=u.hint;
+}
+$("spdUnit").onchange=()=>{syncUnit(true);checkContractsFor();};
+$("spdSym").onchange=()=>{checkContractsFor();};
+syncUnit(false);
+
+const log=(m,c)=>{const e=document.createElement("div");e.className=c||"info";e.textContent="["+new Date().toLocaleTimeString()+"] "+m;$("spdLog").prepend(e);};
+const money=v=>(v>=0?"+$":"-$")+Math.abs(v).toFixed(2);
+const r2=v=>Math.round(v*100)/100;
+const pad2=n=>String(Math.max(0,Math.floor(n))).padStart(2,"0");
+const hdr=()=>({Authorization:"Bearer "+(sessionStorage.getItem("ld_access")||""),Accept:"application/json","Content-Type":"application/json"});
+async function gj(u,o){const r=await fetch(u,o),t=await r.text();let d={};try{d=t?JSON.parse(t):{};}catch(e){}if(!r.ok)throw new Error(d.message||d.error||"HTTP "+r.status);return d;}
+
+let accs=[],cur="USD";
+async function loadAcc(){try{const d=await gj("/proxy/accounts",{headers:hdr()});accs=Array.isArray(d.data)?d.data:[];const keep=$("spdAcc").value;$("spdAcc").innerHTML=accs.map((a,i)=>`<option value="${i}">${String(a.account_type).toLowerCase()==="demo"?"Demo":"Real"} ${a.account_id} (${a.currency||""})</option>`).join("");if(keep&&accs[+keep])$("spdAcc").value=keep;showBal();}catch(e){log("Account load failed: "+e.message,"bad");}}
+const acc=()=>accs[parseInt($("spdAcc").value,10)||0];
+function showBal(){const a=acc();if(a){cur=a.currency||"USD";$("spdBal").textContent=Number(a.balance).toFixed(2)+" "+cur;}}
+$("spdAcc").onchange=()=>{if(running||openId){alert("Stop the bot and wait for any open trade first.");return;}showBal();closeSock();};
+
+let sock=null,rid=1,gen=0,ping=null,cfReq=null,clockOffset=0;
+function closeSock(){if(sock){try{sock.onclose=null;sock.close();}catch(e){}}sock=null;$("spdConn").textContent="Not connected";}
+function send(p){if(!sock||sock.readyState!==1)return null;p.req_id=rid++;sock.send(JSON.stringify(p));return p.req_id;}
+function checkContractsFor(){if(sock&&sock.readyState===1)cfReq=send({contracts_for:$("spdSym").value});}
+
+async function connect(){
+  if(sock&&sock.readyState<=1)return;
+  if(!accs.length)await loadAcc();
+  const a=acc();if(!a)throw new Error("No account");
+  $("spdConn").textContent="Connecting…";
+  const o=await gj("/proxy/accounts/"+encodeURIComponent(a.account_id)+"/otp",{method:"POST",headers:hdr(),body:"{}"});
+  if(!o.data||!o.data.url)throw new Error("OTP had no URL");
+  const g=++gen;sock=new WebSocket(o.data.url);
+  sock.onopen=()=>{
+    if(g!==gen)return;
+    $("spdConn").textContent="● Connected · "+a.account_id;$("spdConn").style.color="var(--up)";
+    clearInterval(ping);ping=setInterval(()=>send({ping:1}),25000);
+    send({time:1});checkContractsFor();
+    if(openId)send({proposal_open_contract:1,contract_id:+openId,subscribe:1});
+    else if(running)setTimeout(next,500);
+  };
+  sock.onmessage=ev=>{if(g===gen)onMsg(ev);};
+  sock.onclose=()=>{if(g!==gen)return;clearInterval(ping);sock=null;$("spdConn").textContent="Disconnected";$("spdConn").style.color="var(--down)";if(running||openId){log("Connection lost, reconnecting…","bad");setTimeout(()=>connect().catch(e=>log(e.message,"bad")),2500);}};
+}
+async function waitOpen(){const end=Date.now()+12000;while(Date.now()<end){if(sock&&sock.readyState===1)return true;await new Promise(r=>setTimeout(r,200));}return false;}
+
+let running=false,cfg=null,stake=0,step=0,net=0,tw=0,tl=0,wins=0,losses=0,errs=0;
+let buyReq=null,sellReq=null,openId=null,buyT=null,expEpoch=0,tickProg="";
+const done=new Set();
+
+function status(t){$("spdStatus").textContent=t;$("spdPS").textContent=t;}
+function stats(){
+  [$("spdNet"),$("spdPP")].forEach(e=>{e.textContent=money(net);e.style.color=net>=0?"var(--up)":"var(--down)";});
+  $("spdW").textContent="$"+tw.toFixed(2);$("spdL").textContent="$"+tl.toFixed(2);$("spdWL").textContent=wins+" / "+losses;
+  $("spdNext").textContent=stake?"$"+stake.toFixed(2):"—";
+  $("spdStep").textContent=cfg&&cfg.mg?step+" / "+cfg.max:"Off";
+}
+function lock(on){
+  view.querySelectorAll("input,select").forEach(e=>e.disabled=on);
+  $("spdRun").textContent=on?"■ STOP SPD BOT":"▶ RUN SPD BOT";
+  $("spdRun").classList.toggle("stop",on);
+}
+function updateSellBtn(c){
+  const btn=$("spdSell");
+  if(!openId||!c||c.is_sold){btn.disabled=true;btn.textContent="💰 Release Offer (No open trade)";return;}
+  if(c.is_valid_to_sell===1&&c.bid_price!==undefined){
+    const bid=Number(c.bid_price)||0,pl=Number(c.profit)||0;
+    btn.disabled=!!sellReq;
+    btn.textContent=(sellReq?"Selling…":"💰 Release Offer · Sell $"+bid.toFixed(2)+" ("+money(pl)+")");
+  }else{
+    btn.disabled=true;
+    btn.textContent="💰 Release Offer unavailable ("+(c.validation_error||"tick/near expiry")+")";
+  }
+}
+
+setInterval(()=>{
+  if(!openId){$("spdTimer").textContent="—";$("spdPT").textContent="—";return;}
+  if(cfg&&cfg.unit==="t"&&tickProg){$("spdTimer").textContent=tickProg;$("spdPT").textContent=tickProg;return;}
+  if(!expEpoch){$("spdTimer").textContent="…";$("spdPT").textContent="…";return;}
+  const now=Math.floor(Date.now()/1000)+clockOffset;
+  const rem=Math.max(0,expEpoch-now);
+  const d=Math.floor(rem/86400),h=Math.floor((rem%86400)/3600),m=Math.floor((rem%3600)/60),s=rem%60;
+  const txt=(d>0?d+"d ":"")+((d>0||h>0)?pad2(h)+":":"")+pad2(m)+":"+pad2(s);
+  $("spdTimer").textContent=txt;$("spdPT").textContent=txt;
+},500);
+
+function readCfg(){
+  const unit=$("spdUnit").value,u=UNIT[unit],tk=parseInt($("spdTk").value,10);
+  const c={sym:$("spdSym").value,ct:$("spdCt").value,unit,tk,ini:parseFloat($("spdSt").value),mg:$("spdMg").value==="1",mul:parseFloat($("spdMul").value),max:parseInt($("spdMax").value,10),tp:parseFloat($("spdTp").value)||0,sl:parseFloat($("spdSl").value)||0};
+  if(!(tk>=u.min&&tk<=u.max))throw new Error("Duration for "+unit+" must be "+u.min+"–"+u.max+".");
+  if(!(c.ini>=0.35))throw new Error("Stake must be at least 0.35.");
+  if(c.mg&&!(c.mul>=1))throw new Error("Multiplier must be 1 or more.");
+  if(c.mg&&!(c.max>=1&&c.max<=20))throw new Error("Max recovery steps must be 1–20.");
+  return c;
+}
+
+async function run(){
+  try{cfg=readCfg();}catch(e){alert(e.message);return;}
+  running=true;lock(true);net=tw=tl=wins=losses=errs=0;step=0;stake=cfg.ini;stats();status("Connecting…");
+  try{await connect();}catch(e){stop("Connection failed: "+e.message);return;}
+  if(!(await waitOpen())){stop("Could not connect to Deriv.");return;}
+  log("SPD Bot started · "+CT[cfg.ct]+" · "+cfg.sym+" · "+cfg.tk+cfg.unit,"ok");
+  next();
+}
+function stop(reason){running=false;clearTimeout(buyT);lock(false);status(openId?"Stopping (trade settling)":"Stopped");if(reason)log(reason,"info");}
+
+function next(){
+  if(!running||buyReq||openId)return;
+  if(!sock||sock.readyState!==1){connect().catch(()=>{});setTimeout(next,2500);return;}
+  const p={amount:r2(stake),basis:"stake",contract_type:cfg.ct,currency:cur,duration:cfg.tk,duration_unit:cfg.unit,underlying_symbol:cfg.sym};
+  buyReq=send({buy:"1",price:p.amount,parameters:p});
+  status("Buying…");
+  clearTimeout(buyT);buyT=setTimeout(()=>{if(buyReq){buyReq=null;fail("No reply from Deriv");}},15000);
+}
+function fail(m){errs++;log("Buy failed: "+m,"bad");if(errs>=3){stop("Stopped after 3 failed buys.");return;}if(running)setTimeout(next,2500);}
+
+function onMsg(ev){
+  let d;try{d=JSON.parse(ev.data);}catch(e){return;}
+  if(d.time){const diff=Number(d.time)-Math.floor(Date.now()/1000);if(Math.abs(diff)<300)clockOffset=diff;}
+  if(cfReq&&d.req_id===cfReq&&d.contracts_for&&Array.isArray(d.contracts_for.available)){
+    cfReq=null;
+    const u=$("spdUnit").value,et=u==="t"?"tick":u==="d"?"daily":"intraday";
+    const match=d.contracts_for.available.find(x=>(x.contract_type==="CALL"||x.contract_type==="CALLE")&&x.expiry_type===et);
+    if(match&&match.min_contract_duration)$("spdDurHint").textContent="Deriv "+et+" limits for this market: "+match.min_contract_duration+" to "+match.max_contract_duration;
+  }
+  if(buyReq&&d.req_id===buyReq){
+    buyReq=null;clearTimeout(buyT);
+    if(d.error){fail(d.error.message||"Error");return;}
+    if(d.buy&&d.buy.contract_id){
+      errs=0;openId=String(d.buy.contract_id);expEpoch=0;tickProg="";sellReq=null;
+      $("spdOpenInfo").textContent="Active trade: #"+openId+" · stake $"+Number(d.buy.buy_price).toFixed(2);
+      status("Trade open");
+      log("Bought "+CT[cfg.ct]+" · #"+openId+" · "+cfg.tk+cfg.unit+" · stake $"+Number(d.buy.buy_price).toFixed(2),"info");
+      send({proposal_open_contract:1,contract_id:+openId,subscribe:1});
+      setTimeout(loadAcc,800);
+    }
+    return;
+  }
+  if(sellReq&&d.req_id===sellReq){
+    sellReq=null;
+    if(d.error){log("Release offer failed: "+(d.error.message||"Error"),"bad");updateSellBtn(null);return;}
+    if(d.sell){log("Release offer accepted · sold for $"+Number(d.sell.sold_for||0).toFixed(2),"info");}
+    return;
+  }
+  const c=d.proposal_open_contract;
+  if(c&&String(c.contract_id)===openId){
+    if(c.current_spot_time){const diff=Number(c.current_spot_time)-Math.floor(Date.now()/1000);if(Math.abs(diff)<300)clockOffset=diff;}
+    if(c.date_expiry)expEpoch=Number(c.date_expiry);
+    if(c.tick_count&&Array.isArray(c.tick_stream))tickProg=Math.max(0,c.tick_count-c.tick_stream.length)+" / "+c.tick_count+"t";
+    updateSellBtn(c);
+    if(!c.is_sold){
+      const pl=c.profit!==undefined?money(+c.profit):"…";
+      $("spdOpenInfo").textContent="Active trade: #"+openId+" · Live P/L "+pl+(c.bid_price!==undefined?" · Offer $"+Number(c.bid_price).toFixed(2):"");
+      return;
+    }
+    if(done.has(openId))return;done.add(openId);openId=null;expEpoch=0;tickProg="";sellReq=null;
+    $("spdOpenInfo").textContent="Active trade: None";
+    updateSellBtn(null);
+    settle(Number(c.profit)||0);
+  }
+}
+
+function settle(pr){
+  net=r2(net+pr);
+  if(pr>0){wins++;tw+=pr;step=0;stake=cfg.ini;}
+  else{losses++;tl+=-pr;if(cfg.mg){if(step<cfg.max){step++;stake=r2(stake*cfg.mul);}else{step=0;stake=cfg.ini;log("Max recovery steps reached, stake reset.","bad");}}}
+  log((pr>0?"WIN ":"LOSS ")+money(pr)+" · Net "+money(net),pr>0?"ok":"bad");
+  stats();setTimeout(loadAcc,800);
+  if(!running){status("Stopped");return;}
+  if(cfg.tp>0&&net>=cfg.tp){stop("Take profit hit: "+money(net));alert("🎯 SPD Bot Take profit hit: "+money(net));return;}
+  if(cfg.sl>0&&net<=-cfg.sl){stop("Stop loss hit: "+money(net));alert("🛑 SPD Bot Stop loss hit: "+money(net));return;}
+  status("Running");setTimeout(next,700);
+}
+
+$("spdSell").onclick=()=>{
+  if(!openId||sellReq)return;
+  sellReq=send({sell:+openId,price:0});
+  $("spdSell").disabled=true;$("spdSell").textContent="Selling at market offer…";
+};
+$("spdRun").onclick=()=>running?stop("Stopped by you."):run();
+$("spdPStop").onclick=()=>stop("Stopped from floating pill.");
+$("spdClr").onclick=()=>{$("spdLog").innerHTML="";};
+window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault();e.returnValue="";}});
+})();
+</script>
+<!-- ===== LD SPDBOT END ===== -->
 </body>
 </html>
