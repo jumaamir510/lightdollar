@@ -5387,6 +5387,7 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
   #ldcRsi{width:100%;height:150px}
   @media(max-width:720px){#ldcMain{height:320px}#ldcRsi{height:130px}}
   .ldc-price{font-family:ui-monospace,monospace;font-size:26px;font-weight:900;color:var(--up)}
+  .ldc-timer{font-family:ui-monospace,monospace;font-size:13px;font-weight:700;color:var(--gold);padding:4px 10px;border-radius:8px;background:rgba(245,193,92,.12);border:1px solid rgba(245,193,92,.35)}
   .ldc-toggles{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
   .ldc-chk{display:inline-flex;gap:8px;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text);cursor:pointer}
   .ldc-chk input{width:auto;margin:0;accent-color:var(--up)}
@@ -5399,11 +5400,16 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
   "use strict";
   if (window.__LDC4__) return; window.__LDC4__ = true;
 
-  const MK = [["R_10","Volatility 10"],["1HZ10V","Volatility 10 (1s)"],["R_25","Volatility 25"],["1HZ25V","Volatility 25 (1s)"],["R_50","Volatility 50"],["1HZ50V","Volatility 50 (1s)"],["R_75","Volatility 75"],["1HZ75V","Volatility 75 (1s)"],["R_100","Volatility 100"],["1HZ100V","Volatility 100 (1s)"],["stpRNG","Step Index"],["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"]];
+  const MK = [
+    ["Volatility",[["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"]]],
+    ["Volatility (1s)",[["1HZ10V","Volatility 10 (1s)"],["1HZ15V","Volatility 15 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ30V","Volatility 30 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ90V","Volatility 90 (1s)"],["1HZ100V","Volatility 100 (1s)"]]],
+    ["Step Indices",[["stpRNG","Step Index 100"],["stpRNG2","Step Index 200"],["stpRNG3","Step Index 300"],["stpRNG4","Step Index 400"],["stpRNG5","Step Index 500"]]],
+    ["Jump & Daily",[["JD10","Jump 10"],["JD25","Jump 25"],["JD50","Jump 50"],["JD75","Jump 75"],["JD100","Jump 100"],["RDBEAR","Bear Market Index"],["RDBULL","Bull Market Index"]]]
+  ];
   const TF = [[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"],[300,"5 minutes"],[600,"10 minutes"],[900,"15 minutes"],[1800,"30 minutes"],[3600,"1 hour"],[14400,"4 hours"],[86400,"1 day"]];
 
   const $ = id => document.getElementById(id);
-  const desk = $("desk"), out = $("btnOut"), nav = out.parentElement, footer = document.querySelector("footer");
+  const out = $("btnOut"), nav = out.parentElement, footer = document.querySelector("footer");
   nav.classList.add("ld-nav-actions");
 
   const tab = document.createElement("button");
@@ -5429,7 +5435,13 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
       </div>
     </div>
     <div class="card">
-      <div class="row"><strong id="ldcTitle">—</strong><span class="ldc-price" id="ldcPrice">—</span></div>
+      <div class="row">
+        <strong id="ldcTitle">—</strong>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="ldc-timer" id="ldcCdlTimer">Next candle: —</span>
+          <span class="ldc-price" id="ldcPrice">—</span>
+        </div>
+      </div>
       <div id="ldcMain" style="margin-top:10px"></div>
       <div class="ldc-rsi-wrap" id="ldcRsiWrap">
         <div class="ldc-rsi-head"><span>RSI (14) · 70 / 30</span><b id="ldcRsiVal">—</b></div>
@@ -5438,7 +5450,7 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
     </div>`;
   footer.parentNode.insertBefore(view, footer);
 
-  $("ldcSym").innerHTML = MK.map(m => `<option value="${m[0]}">${m[1]}</option>`).join("");
+  $("ldcSym").innerHTML = MK.map(([g, items]) => `<optgroup label="${g}">${items.map(m => `<option value="${m[0]}">${m[1]}</option>`).join("")}</optgroup>`).join("");
   $("ldcTf").innerHTML = TF.map(t => `<option value="${t[0]}">${t[1]}</option>`).join("");
   $("ldcSym").value = localStorage.getItem("ldc_sym") || "R_75";
   $("ldcTf").value = localStorage.getItem("ldc_tf") || "60";
@@ -5450,7 +5462,7 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
   tab.onclick = () => {
     document.querySelectorAll(".ld-tab").forEach(b => b.classList.remove("active"));
     tab.classList.add("active");
-    ["desk","mtView","abView","dbView","landing"].forEach(id => { if ($(id)) $(id).style.display = "none"; });
+    ["desk","mtView","abView","spdView","dbView","landing"].forEach(id => { if ($(id)) $(id).style.display = "none"; });
     view.style.display = "block";
     init();
   };
@@ -5459,9 +5471,8 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
     if (b && b !== tab) { view.style.display = "none"; tab.classList.remove("active"); }
   }, true);
 
-  let chart = null, main = null, bbUp = null, bbMid = null, bbLo = null;
-  let rsiChart = null, rsiLine = null;
-  let bars = [], dec = 2, sock = null, rid = 1, gen = 0, opening = false, subId = null, candReq = null, local = false, ping = null, syncing = false;
+  let chart = null, main = null, bbUp = null, bbMid = null, bbLo = null, rsiChart = null, rsiLine = null;
+  let bars = [], dec = 2, sock = null, rid = 1, gen = 0, opening = false, subId = null, candReq = null, local = false, ping = null, syncing = false, clockOffset = 0;
 
   const baseOpts = extra => Object.assign({
     autoSize: true,
@@ -5470,14 +5481,23 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
     rightPriceScale: { borderColor:"#2a3545" },
     crosshair: { mode:0 }
   }, extra);
-
   const pt = a => $("ldcType").value === "candles" ? a : a.map(b => ({ time:b.time, value:b.close }));
+  const pad2 = n => String(Math.max(0, Math.floor(n))).padStart(2, "0");
+
+  function updateCandleTimer() {
+    if (view.style.display !== "block" || !bars.length) return;
+    const tf = +$("ldcTf").value || 60;
+    const nowSrv = Math.floor(Date.now() / 1000) + clockOffset;
+    const rem = tf - (nowSrv % tf);
+    const h = Math.floor(rem / 3600), m = Math.floor((rem % 3600) / 60), s = rem % 60;
+    $("ldcCdlTimer").textContent = "Next candle: " + (h > 0 ? pad2(h) + ":" : "") + pad2(m) + ":" + pad2(s);
+  }
+  setInterval(updateCandleTimer, 1000);
 
   function applyFmt() {
     const pf = { type:"price", precision:dec, minMove:Math.pow(10, -dec) };
     [main, bbUp, bbMid, bbLo].forEach(s => { if (s) s.applyOptions({ priceFormat:pf }); });
   }
-
   function makeMain() {
     if (main) chart.removeSeries(main);
     main = $("ldcType").value === "candles"
@@ -5486,98 +5506,66 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
     applyFmt();
     main.setData(pt(bars));
   }
-
   function init() {
     if (!window.LightweightCharts) { $("ldcConn").textContent = "Chart library failed to load. Refresh."; return; }
     if (!chart) {
       chart = LightweightCharts.createChart($("ldcMain"), baseOpts({ timeScale:{ borderColor:"#2a3545", timeVisible:true, secondsVisible:false } }));
       makeMain();
       const mkBb = (col, w, dash) => chart.addLineSeries({ color:col, lineWidth:w, lineStyle:dash ? 2 : 0, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false });
-      bbUp = mkBb("#73c7ff", 1.5, false);
-      bbMid = mkBb("#f5c15c", 1, true);
-      bbLo = mkBb("#73c7ff", 1.5, false);
+      bbUp = mkBb("#73c7ff", 1.5, false); bbMid = mkBb("#f5c15c", 1, true); bbLo = mkBb("#73c7ff", 1.5, false);
       applyFmt();
-
       rsiChart = LightweightCharts.createChart($("ldcRsi"), baseOpts({ timeScale:{ visible:false } }));
       rsiLine = rsiChart.addLineSeries({ color:"#c084fc", lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false });
       rsiLine.createPriceLine({ price:70, color:"rgba(255,92,122,.6)", lineWidth:1, lineStyle:2, axisLabelVisible:true });
       rsiLine.createPriceLine({ price:30, color:"rgba(61,220,151,.6)", lineWidth:1, lineStyle:2, axisLabelVisible:true });
-
-      chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
-        if (!r || syncing || !rsiChart) return;
-        syncing = true;
-        try { rsiChart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
-        syncing = false;
-      });
-      rsiChart.timeScale().subscribeVisibleLogicalRangeChange(r => {
-        if (!r || syncing || !chart) return;
-        syncing = true;
-        try { chart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
-        syncing = false;
-      });
+      chart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || syncing || !rsiChart) return; syncing = true; try { rsiChart.timeScale().setVisibleLogicalRange(r); } catch (e) {} syncing = false; });
+      rsiChart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!r || syncing || !chart) return; syncing = true; try { chart.timeScale().setVisibleLogicalRange(r); } catch (e) {} syncing = false; });
       toggleInds();
     }
     if (!sock || sock.readyState > 1) connect();
   }
-
   function toggleInds() {
     const showBb = $("ldcBb").checked, showRsi = $("ldcRsiChk").checked;
-    localStorage.setItem("ldc_bb", showBb ? "1" : "0");
-    localStorage.setItem("ldc_rsi", showRsi ? "1" : "0");
+    localStorage.setItem("ldc_bb", showBb ? "1" : "0"); localStorage.setItem("ldc_rsi", showRsi ? "1" : "0");
     [bbUp, bbMid, bbLo].forEach(s => { if (s) s.applyOptions({ visible:showBb }); });
     $("ldcRsiWrap").style.display = showRsi ? "block" : "none";
     drawInds();
   }
-
   function drawInds() {
     if (!chart || !bars.length) return;
     const c = bars.map(b => b.close), t = bars.map(b => b.time);
-
     if ($("ldcBb").checked) {
       const n = 20, up = [], mid = [], lo = [];
       for (let i = n - 1; i < c.length; i++) {
         let sum = 0; for (let j = i - n + 1; j <= i; j++) sum += c[j];
-        const m = sum / n;
-        let q = 0; for (let j = i - n + 1; j <= i; j++) q += (c[j] - m) * (c[j] - m);
+        const m = sum / n; let q = 0; for (let j = i - n + 1; j <= i; j++) q += (c[j] - m) * (c[j] - m);
         const sd = Math.sqrt(q / n);
-        up.push({ time:t[i], value:m + 2 * sd });
-        mid.push({ time:t[i], value:m });
-        lo.push({ time:t[i], value:m - 2 * sd });
+        up.push({ time:t[i], value:m + 2 * sd }); mid.push({ time:t[i], value:m }); lo.push({ time:t[i], value:m - 2 * sd });
       }
       bbUp.setData(up); bbMid.setData(mid); bbLo.setData(lo);
     }
-
     if ($("ldcRsiChk").checked && rsiLine) {
       const n = 14, out = [];
       if (c.length > n) {
         let g = 0, l = 0;
         for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
-        g /= n; l /= n;
-        out.push({ time:t[n], value:l === 0 ? 100 : 100 - 100 / (1 + g / l) });
+        g /= n; l /= n; out.push({ time:t[n], value:l === 0 ? 100 : 100 - 100 / (1 + g / l) });
         for (let i = n + 1; i < c.length; i++) {
-          const d = c[i] - c[i - 1];
-          g = (g * (n - 1) + Math.max(d, 0)) / n;
-          l = (l * (n - 1) + Math.max(-d, 0)) / n;
+          const d = c[i] - c[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n;
           out.push({ time:t[i], value:l === 0 ? 100 : 100 - 100 / (1 + g / l) });
         }
       }
       rsiLine.setData(out);
-      const last = out[out.length - 1];
-      const rv = $("ldcRsiVal");
-      if (last) {
-        rv.textContent = last.value.toFixed(1);
-        rv.style.color = last.value >= 70 ? "var(--down)" : last.value <= 30 ? "var(--up)" : "var(--text)";
-      } else rv.textContent = "—";
+      const last = out[out.length - 1], rv = $("ldcRsiVal");
+      if (last) { rv.textContent = last.value.toFixed(1); rv.style.color = last.value >= 70 ? "var(--down)" : last.value <= 30 ? "var(--up)" : "var(--text)"; }
+      else rv.textContent = "—";
     }
-
     const r = chart.timeScale().getVisibleLogicalRange();
     if (r && rsiChart) { try { rsiChart.timeScale().setVisibleLogicalRange(r); } catch (e) {} }
   }
 
-  // ---------- Connection ----------
   const hdr = () => ({ Authorization:"Bearer " + (sessionStorage.getItem("ld_access") || ""), Accept:"application/json", "Content-Type":"application/json" });
   async function gj(u, o) { const r = await fetch(u, o), t = await r.text(); let d = {}; try { d = t ? JSON.parse(t) : {}; } catch (e) {} if (!r.ok) throw new Error(d.message || d.error || "HTTP " + r.status); return d; }
-
   async function connect() {
     if (opening) return; opening = true;
     try {
@@ -5590,53 +5578,53 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
     } catch (e) { $("ldcConn").textContent = "Connection failed: " + e.message; $("ldcConn").style.color = "var(--down)"; }
     finally { opening = false; }
   }
-
   function send(p) { if (!sock || sock.readyState !== 1) return null; p.req_id = rid++; sock.send(JSON.stringify(p)); return p.req_id; }
-
   function openSock(url) {
     const g = ++gen;
     if (sock) { try { sock.onclose = null; sock.close(); } catch (e) {} }
     clearInterval(ping);
     sock = new WebSocket(url);
-    sock.onopen = () => { if (g !== gen) return; $("ldcConn").textContent = "● Live"; $("ldcConn").style.color = "var(--up)"; ping = setInterval(() => send({ ping:1 }), 25000); load(); };
+    sock.onopen = () => { if (g !== gen) return; $("ldcConn").textContent = "● Live"; $("ldcConn").style.color = "var(--up)"; send({ time:1 }); ping = setInterval(() => send({ ping:1 }), 25000); load(); };
     sock.onmessage = ev => { if (g === gen) onMsg(ev); };
     sock.onclose = () => { if (g !== gen) return; clearInterval(ping); $("ldcConn").textContent = "Reconnecting…"; $("ldcConn").style.color = "var(--down)"; setTimeout(() => { if (view.style.display === "block") connect(); }, 3000); };
   }
-
   function load() {
     if (subId) { send({ forget:subId }); subId = null; }
     bars = []; local = false;
     if (main) main.setData([]);
     [bbUp, bbMid, bbLo, rsiLine].forEach(s => { if (s) s.setData([]); });
     $("ldcTitle").textContent = $("ldcSym").selectedOptions[0].text + " · " + $("ldcTf").selectedOptions[0].text;
-    $("ldcPrice").textContent = "…";
+    $("ldcPrice").textContent = "…"; $("ldcCdlTimer").textContent = "Next candle: —";
     candReq = send({ ticks_history:$("ldcSym").value, end:"latest", count:1000, style:"candles", granularity:+$("ldcTf").value, subscribe:1 });
   }
-
   function setDec(p, s) {
     let d = Number.isInteger(p) ? p : null;
     if (d === null && s) { const x = String(s), i = x.indexOf("."); d = i < 0 ? 0 : x.length - i - 1; }
     if (d !== null && d !== dec) { dec = Math.max(0, d); applyFmt(); }
   }
-
   function dedupSort(list) {
     const map = new Map();
     list.forEach(b => { if (isFinite(b.time) && isFinite(b.close)) map.set(b.time, b); });
     return Array.from(map.values()).sort((a, b) => a.time - b.time);
   }
-
   function push(b) {
     const l = bars[bars.length - 1];
     if (l && b.time === l.time) bars[bars.length - 1] = b;
     else if (!l || b.time > l.time) { bars.push(b); if (bars.length > 3000) bars.shift(); }
     else return;
-    main.update(pt([b])[0]);
-    $("ldcPrice").textContent = b.close.toFixed(dec);
-    drawInds();
+    main.update(pt([b])[0]); $("ldcPrice").textContent = b.close.toFixed(dec);
+    drawInds(); updateCandleTimer();
   }
-
+  function syncClock(srvEpoch) {
+    const e = Number(srvEpoch);
+    if (isFinite(e) && e > 1e9) {
+      const diff = e - Math.floor(Date.now() / 1000);
+      if (Math.abs(diff) < 300) clockOffset = diff;
+    }
+  }
   function onMsg(ev) {
     let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.time) syncClock(d.time);
     const sym = $("ldcSym").value, tf = +$("ldcTf").value;
     if (d.error) { if (d.req_id === candReq) { local = true; send({ ticks_history:sym, end:"latest", count:5000, style:"ticks" }); send({ ticks:sym, subscribe:1 }); } return; }
     if (d.candles && d.req_id === candReq) {
@@ -5646,11 +5634,11 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
       main.setData(pt(bars));
       if (bars.length) $("ldcPrice").textContent = bars[bars.length - 1].close.toFixed(dec);
       chart.timeScale().setVisibleLogicalRange({ from:Math.max(0, bars.length - 120), to:bars.length + 5 });
-      drawInds();
+      drawInds(); updateCandleTimer();
     }
     if (d.ohlc && !local && d.ohlc.symbol === sym && +d.ohlc.granularity === tf) {
       if (d.subscription) subId = d.subscription.id;
-      setDec(d.ohlc.pip_size);
+      syncClock(d.ohlc.epoch); setDec(d.ohlc.pip_size);
       push({ time:+d.ohlc.open_time, open:+d.ohlc.open, high:+d.ohlc.high, low:+d.ohlc.low, close:+d.ohlc.close });
     }
     if (d.history && local) {
@@ -5662,11 +5650,11 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
       main.setData(pt(bars));
       if (bars.length) $("ldcPrice").textContent = bars[bars.length - 1].close.toFixed(dec);
       chart.timeScale().setVisibleLogicalRange({ from:Math.max(0, bars.length - 120), to:bars.length + 5 });
-      drawInds();
+      drawInds(); updateCandleTimer();
     }
     if (d.tick && local && d.tick.symbol === sym) {
       if (d.subscription) subId = d.subscription.id;
-      setDec(d.tick.pip_size);
+      syncClock(d.tick.epoch); setDec(d.tick.pip_size);
       const v = +d.tick.quote, b = Math.floor(+d.tick.epoch / tf) * tf, c = bars[bars.length - 1];
       if (c && c.time === b) push({ time:b, open:c.open, high:Math.max(c.high, v), low:Math.min(c.low, v), close:v });
       else push({ time:b, open:v, high:v, low:v, close:v });
