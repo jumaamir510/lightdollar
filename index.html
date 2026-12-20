@@ -5959,5 +5959,76 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD SPDBOT END ===== -->
+<!-- ===== LD SPD ALWAYS-ACCESSIBLE RUN DOCK START ===== -->
+<style>
+  #spdPill{display:none!important}
+  #spdDock{position:fixed;left:12px;bottom:84px;z-index:9550;display:none;align-items:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 92px);padding:8px 12px;border-radius:14px;background:rgba(10,18,30,.96);border:1px solid rgba(56,189,248,.5);box-shadow:0 10px 30px rgba(0,0,0,.55);backdrop-filter:blur(10px);font-size:12px}
+  #spdDock .spd-tag{font-weight:900;letter-spacing:.06em;color:#38bdf8}
+  #spdDock b{font-family:ui-monospace,monospace}
+  #spdDockRun{padding:9px 16px;border:0;border-radius:999px;font-weight:900;font-size:13px;letter-spacing:.05em;color:#fff;background:linear-gradient(135deg,#38bdf8,#2563eb);box-shadow:0 4px 14px rgba(37,99,235,.45)}
+  #spdDockRun.stop{background:linear-gradient(135deg,#f59e0b,#dc2626);box-shadow:0 4px 14px rgba(220,38,38,.45)}
+  #spdDockOpen{padding:6px 10px;font-size:11px;border-radius:999px}
+  @media(max-width:560px){#spdDock{gap:7px;padding:7px 10px;font-size:11px}#spdDockRun{padding:8px 13px;font-size:12px}}
+</style>
+
+<div id="spdDock">
+  <span class="spd-tag">SPD</span>
+  <span id="spdDockSt">Idle</span>
+  <span>⏳ <b id="spdDockTm">—</b></span>
+  <span>P/L <b id="spdDockPl">$0.00</b></span>
+  <button type="button" class="btn btn-ghost" id="spdDockOpen">Open</button>
+  <button type="button" id="spdDockRun">⚡ SPD RUN</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_SPD_DOCK__) return;
+  window.__LD_SPD_DOCK__ = true;
+  const $ = id => document.getElementById(id);
+
+  function sync() {
+    const logged = !!sessionStorage.getItem("ld_access");
+    const runBtn = $("spdRun");
+    const dock = $("spdDock");
+    if (!logged || !runBtn) {
+      dock.style.display = "none";
+      return;
+    }
+
+    const abBar = $("abBar");
+    const abH = (abBar && abBar.style.display !== "none" && abBar.offsetHeight) ? abBar.offsetHeight : 0;
+    dock.style.bottom = (abH + 10) + "px";
+    dock.style.display = "flex";
+
+    const isStop = runBtn.classList.contains("stop");
+    const dRun = $("spdDockRun");
+    dRun.classList.toggle("stop", isStop);
+    dRun.textContent = isStop ? "■ SPD STOP" : "⚡ SPD RUN";
+
+    if ($("spdStatus")) $("spdDockSt").textContent = $("spdStatus").textContent;
+    if ($("spdTimer")) $("spdDockTm").textContent = $("spdTimer").textContent;
+    if ($("spdNet")) {
+      $("spdDockPl").textContent = $("spdNet").textContent;
+      $("spdDockPl").style.color = $("spdNet").style.color || "var(--text)";
+    }
+  }
+
+  $("spdDockRun").onclick = () => {
+    const runBtn = $("spdRun");
+    if (runBtn) runBtn.click();
+    setTimeout(sync, 50);
+  };
+
+  $("spdDockOpen").onclick = () => {
+    const tabBtn = Array.from(document.querySelectorAll(".ld-tab"))
+      .find(b => b.textContent.trim().toLowerCase() === "spd bot");
+    if (tabBtn) tabBtn.click();
+  };
+
+  setInterval(sync, 350);
+})();
+</script>
+<!-- ===== LD SPD ALWAYS-ACCESSIBLE RUN DOCK END ===== -->
 </body>
 </html>
