@@ -5792,5 +5792,239 @@ window.addEventListener("beforeunload",e=>{if(running||openId){e.preventDefault(
 })();
 </script>
 <!-- ===== LD SPD ALWAYS-ACCESSIBLE RUN DOCK END ===== -->
+<!-- ===== LD PC / MOBILE MODE START ===== -->
+<style>
+  #ldModePromptBg{position:fixed;inset:0;z-index:99000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,11,.84);backdrop-filter:blur(8px)}
+  #ldModePrompt{width:min(440px,100%);background:#0e141c;border:1px solid var(--up);border-radius:18px;padding:24px;box-shadow:0 24px 64px rgba(0,0,0,.7);text-align:center}
+  #ldModePrompt h3{margin:0 0 8px;color:var(--up);font-size:21px;font-weight:900}
+  #ldModePrompt p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.55}
+  .ld-mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ld-mode-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 12px;border-radius:14px;border:1px solid var(--line);background:#090e14;color:var(--text);cursor:pointer;transition:border-color .15s,transform .15s}
+  .ld-mode-card:hover,.ld-mode-card:active{border-color:var(--up);transform:translateY(-2px)}
+  .ld-mode-card .ico{font-size:30px;line-height:1}
+  .ld-mode-card strong{font-size:15px}
+  .ld-mode-card small{font-size:11px;color:var(--muted);font-weight:400;line-height:1.35}
+  #ldModeBtn{display:none;padding:8px 11px;font-size:12px}
+
+  /* ===== MOBILE MODE ONLY (PC mode stays 100% untouched) ===== */
+  body.ld-mobile{overflow-x:hidden}
+  body.ld-mobile .nav{flex-wrap:wrap;padding:10px 12px;gap:10px;position:sticky;top:0;z-index:8500}
+  body.ld-mobile .logo{font-size:16px}
+  body.ld-mobile .ld-mob-util{display:flex;align-items:center;gap:6px;margin-left:auto}
+  body.ld-mobile .ld-mob-util .btn{padding:7px 10px;font-size:12px;border-radius:8px}
+  body.ld-mobile .ld-nav-actions{width:100%;flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px!important;padding:2px 0 4px;scrollbar-width:none}
+  body.ld-mobile .ld-nav-actions::-webkit-scrollbar{display:none}
+  body.ld-mobile .ld-nav-actions .ld-tab{flex:0 0 auto;white-space:nowrap;padding:8px 13px;font-size:12px;border-radius:999px}
+
+  body.ld-mobile .desk,
+  body.ld-mobile #mtView,
+  body.ld-mobile #ldcView,
+  body.ld-mobile #abView,
+  body.ld-mobile #spdView,
+  body.ld-mobile #dbView{max-width:100%!important;padding:10px 10px 175px!important}
+
+  body.ld-mobile .card{padding:13px;margin-bottom:10px;border-radius:12px}
+  body.ld-mobile .grid,
+  body.ld-mobile .grid3{grid-template-columns:1fr;gap:10px}
+  body.ld-mobile .tally{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px;font-size:12px}
+  body.ld-mobile .tally b{font-size:14px}
+  body.ld-mobile .row{gap:8px}
+  body.ld-mobile input,
+  body.ld-mobile select{font-size:16px;padding:10px 11px;min-height:42px}
+  body.ld-mobile label{margin:6px 0 4px;font-size:10px}
+
+  body.ld-mobile .price,
+  body.ld-mobile .mt-price,
+  body.ld-mobile .ldc-price{font-size:24px!important;padding:12px 8px!important}
+  body.ld-mobile .btn-wide{padding:13px;margin:10px 0;font-size:14px}
+  body.ld-mobile .log{height:165px;font-size:11px;padding:10px}
+  body.ld-mobile .warn{padding:10px;margin-bottom:10px;font-size:12px}
+
+  /* Manual trading mobile polish */
+  body.ld-mobile .mt-types button{padding:9px 6px;font-size:12px}
+  body.ld-mobile .mt-digits{gap:4px}
+  body.ld-mobile .mt-digits button{padding:9px 0;font-size:13px}
+  body.ld-mobile .mt-buy{gap:8px}
+  body.ld-mobile .mt-buy button{padding:13px 8px;font-size:14px}
+  body.ld-mobile .mt-ring{max-width:50px}
+  body.ld-mobile .mt-ring span{font-size:15px}
+
+  /* Charts mobile polish */
+  body.ld-mobile #ldcMain{height:330px!important}
+  body.ld-mobile #ldcRsi{height:125px!important}
+  body.ld-mobile .ldc-timer{font-size:11px;padding:3px 8px}
+  body.ld-mobile .ldc-toggles{gap:12px;margin-top:8px}
+
+  /* SPD & Auto bottom controls: slim, stacked, zero overlap */
+  body.ld-mobile #abBar{padding:7px 10px!important;gap:6px!important;flex-wrap:nowrap!important}
+  body.ld-mobile #abBar > div{display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;font-size:11px}
+  body.ld-mobile #abBar span{margin-right:0!important;font-size:11px!important}
+  body.ld-mobile #abGo{padding:5px 8px!important;font-size:11px!important}
+  body.ld-mobile #abRun{min-width:86px!important;padding:9px 12px!important;font-size:13px!important}
+
+  body.ld-mobile #spdDock{left:8px!important;right:68px!important;max-width:none!important;width:auto!important;padding:6px 10px!important;gap:6px!important;justify-content:space-between;flex-wrap:nowrap!important;border-radius:12px!important;font-size:11px!important}
+  body.ld-mobile #spdDockSt{display:none}
+  body.ld-mobile #spdDockOpen{padding:5px 8px!important;font-size:11px!important}
+  body.ld-mobile #spdDockRun{padding:7px 11px!important;font-size:11px!important;white-space:nowrap}
+
+  body.ld-mobile #dsFab{right:8px!important;width:50px!important;height:50px!important;font-size:21px!important}
+  body.ld-mobile #dsPanel{left:10px!important;right:10px!important;bottom:126px!important;width:auto!important;max-height:68vh!important;padding:13px!important}
+</style>
+
+<div id="ldModePromptBg" role="dialog" aria-modal="true">
+  <div id="ldModePrompt">
+    <h3>Choose Display Mode</h3>
+    <p>How are you using LightDollar right now? You can switch anytime from the top bar.</p>
+    <div class="ld-mode-grid">
+      <button type="button" class="ld-mode-card" id="ldPickMobile">
+        <span class="ico">📱</span>
+        <strong>Mobile Mode</strong>
+        <small>Clean scrollable tabs, fitted charts, organized controls</small>
+      </button>
+      <button type="button" class="ld-mode-card" id="ldPickPc">
+        <span class="ico">💻</span>
+        <strong>PC Mode</strong>
+        <small>Full desktop layout as normal</small>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  if (window.__LD_DISPLAY_MODE__) return;
+  window.__LD_DISPLAY_MODE__ = true;
+
+  const $ = id => document.getElementById(id);
+  const MODE_KEY = "ld_display_mode";
+  const nav = document.querySelector(".nav");
+  const outBtn = $("btnOut");
+  const navActions = outBtn ? outBtn.parentElement : null;
+
+  const modeBtn = document.createElement("button");
+  modeBtn.type = "button";
+  modeBtn.id = "ldModeBtn";
+  modeBtn.className = "btn btn-ghost";
+
+  const mobUtil = document.createElement("div");
+  mobUtil.className = "ld-mob-util";
+
+  if (navActions) {
+    navActions.insertBefore(modeBtn, outBtn);
+  }
+
+  // Fresh OAuth callback always prompts again on login
+  const urlQ = new URLSearchParams(location.search);
+  if (urlQ.has("code")) {
+    sessionStorage.removeItem(MODE_KEY);
+  }
+
+  let promptedThisLogin = false;
+
+  function applyMode(mode) {
+    const isMob = mode === "mobile";
+    document.body.classList.toggle("ld-mobile", isMob);
+    modeBtn.textContent = isMob ? "💻 PC" : "📱 Mobile";
+
+    if (nav && navActions && outBtn) {
+      if (isMob) {
+        if (!mobUtil.parentElement) nav.insertBefore(mobUtil, navActions);
+        mobUtil.appendChild(modeBtn);
+        mobUtil.appendChild(outBtn);
+      } else {
+        navActions.appendChild(modeBtn);
+        navActions.appendChild(outBtn);
+        if (mobUtil.parentElement) mobUtil.remove();
+      }
+    }
+
+    syncFloatingPositions();
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 80);
+  }
+
+  function chooseMode(mode) {
+    sessionStorage.setItem(MODE_KEY, mode);
+    $("ldModePromptBg").style.display = "none";
+    applyMode(mode);
+  }
+
+  function syncFloatingPositions() {
+    const isMob = document.body.classList.contains("ld-mobile");
+    const abBar = $("abBar");
+    const spdDock = $("spdDock");
+    const dsFab = $("dsFab");
+    const abH = (abBar && abBar.style.display !== "none" && abBar.offsetHeight) ? abBar.offsetHeight : 0;
+
+    if (isMob) {
+      const bottomOffset = abH + 8;
+      if (spdDock && spdDock.style.display !== "none") {
+        spdDock.style.bottom = bottomOffset + "px";
+      }
+      if (dsFab && dsFab.style.display !== "none") {
+        dsFab.style.bottom = bottomOffset + "px";
+      }
+    } else {
+      if (dsFab && dsFab.style.display !== "none") {
+        const spdH = (spdDock && spdDock.style.display !== "none" && spdDock.offsetHeight) ? spdDock.offsetHeight + 10 : 0;
+        dsFab.style.bottom = Math.max(84, abH + spdH + 12) + "px";
+      }
+    }
+  }
+
+  $("ldPickMobile").onclick = () => chooseMode("mobile");
+  $("ldPickPc").onclick = () => chooseMode("pc");
+
+  modeBtn.onclick = () => {
+    const next = document.body.classList.contains("ld-mobile") ? "pc" : "mobile";
+    chooseMode(next);
+  };
+
+  if (outBtn) {
+    outBtn.addEventListener("click", () => {
+      sessionStorage.removeItem(MODE_KEY);
+    });
+  }
+
+  setInterval(() => {
+    const logged = !!sessionStorage.getItem("ld_access");
+    const desk = $("desk");
+    const loggedVisible = logged && (
+      (desk && desk.style.display === "block") ||
+      Array.from(document.querySelectorAll(".ld-tab")).some(b => b.style.display !== "none")
+    );
+
+    modeBtn.style.display = logged ? "inline-block" : "none";
+
+    if (!logged) {
+      promptedThisLogin = false;
+      $("ldModePromptBg").style.display = "none";
+      if (document.body.classList.contains("ld-mobile")) applyMode("pc");
+      return;
+    }
+
+    const saved = sessionStorage.getItem(MODE_KEY);
+    if (saved && !document.body.classList.contains("ld-mobile") && saved === "mobile") {
+      applyMode("mobile");
+    }
+
+    if (loggedVisible && !promptedThisLogin) {
+      promptedThisLogin = true;
+      if (!saved) {
+        setTimeout(() => {
+          if (sessionStorage.getItem("ld_access")) {
+            $("ldModePromptBg").style.display = "flex";
+          }
+        }, 450);
+      } else {
+        applyMode(saved);
+      }
+    }
+
+    syncFloatingPositions();
+  }, 400);
+})();
+</script>
+<!-- ===== LD PC / MOBILE MODE END ===== -->
 </body>
 </html>
